@@ -9,7 +9,8 @@ Semua pekerjaan berbentuk JOB async:
   GET  /v1/jobs             daftar job milik API key ini
   DELETE /v1/jobs/{id}      batalkan
   GET  /v1/models           workflow & opsi yang tersedia
-  GET  /health              status gateway + ComfyUI (tanpa auth)
+  GET  /health              siap/antrean (publik, tanpa detail server)
+  GET  /v1/status           detail server, workflow, storage (butuh API key)
   GET  /files/{name}        unduh hasil (butuh ?exp=&sig= atau API key)
   GET  /app                 platform web bawaan (folder platform/)
 Tambahkan ?wait=true pada POST untuk menunggu sampai selesai (maks. 300 dtk).
@@ -38,11 +39,12 @@ from pydantic import BaseModel, Field, HttpUrl
 from .comfy import ComfyError, comfy, workflows
 from .config import settings
 from .jobs import JobStore
+from .storage import storage
 
 log = logging.getLogger("h3gw")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-app = FastAPI(title="H3 Gateway", version="2.1.0",
+app = FastAPI(title="H3 Gateway", version="2.2.0",
               description="API MiniMax H3 (video+audio) & H3-Image (edit/generate) di atas ComfyUI.")
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
                    allow_methods=["*"], allow_headers=["*"], expose_headers=["*"])
@@ -74,8 +76,13 @@ def file_url(request: Request | None, name: str) -> str:
 
 def public_job(job: dict, request: Request | None) -> dict:
     j = {k: v for k, v in job.items() if k not in ("owner", "webhook_url")}
+    outs = []
     for o in j.get("outputs") or []:
-        o["url"] = file_url(request, o["file"])
+        url = storage.url(o) or file_url(request, o["file"])
+        o = {k: v for k, v in o.items() if k != "public_url"}
+        o["url"] = url
+        outs.append(o)
+    j["outputs"] = outs
     return j
 
 
@@ -123,9 +130,14 @@ async def run_job(jid: str, wf_name: str, params: dict, uploads: list[tuple[byte
             data = await comfy.download(f)
             ext = os.path.splitext(f["filename"])[1] or ".bin"
             name = f"{jid}_{i}{ext}"
-            (FILES / name).write_bytes(data)
-            outputs.append({"file": name, "mime": mimetypes.guess_type(name)[0] or "application/octet-stream",
-                            "bytes": len(data)})
+            mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+            meta = {"file": name, "mime": mime, "bytes": len(data), "storage": "local"}
+            if storage.r2_enabled:
+                store.update(jid, stage="Mengunggah ke penyimpanan")
+                meta.update(await storage.put(name, data, mime))
+            if not storage.r2_enabled or settings.keep_local_copy:
+                (FILES / name).write_bytes(data)
+            outputs.append(meta)
         store.update(jid, status="completed", outputs=outputs, duration_s=round(time.time() - t0, 2),
                      progress=100, stage="Selesai", eta_s=0)
         log.info("job %s selesai %.1fs", jid, time.time() - t0)
@@ -178,8 +190,19 @@ async def _startup():
 
 @app.get("/health")
 async def health():
+    """Publik: hanya status siap & antrean (tanpa detail perangkat keras)."""
+    try:
+        h = await comfy.health()
+        return {"status": "ok", "ready": True, "queue": h["queue_running"] + h["queue_pending"]}
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"status": "starting", "ready": False, "queue": None}, status_code=503)
+
+
+@app.get("/v1/status")
+async def status(_: str = Depends(require_key)):
+    """Detail server untuk admin (butuh API key)."""
     out = {"gateway": "ok", "version": app.version, "workflows": workflows.names(),
-           "progress_stream": comfy.tracker.connected}
+           "progress_stream": comfy.tracker.connected, "storage": await asyncio.to_thread(storage.check)}
     try:
         out.update(await comfy.health())
     except Exception as e:  # noqa: BLE001

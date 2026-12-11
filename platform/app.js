@@ -69,10 +69,9 @@ window.studio = () => ({
     if (!this.cfg.url) { this.health = { ok: false, checked: true, text: "Alamat API belum diatur" }; this.openSettings(); return; }
     this.api = new H3Client({ baseUrl: this.cfg.url, apiKey: this.cfg.key });
     this.api.health().then(h => {
-      const ok = h.gateway === "ok" && !String(h.comfyui || "").startsWith("down");
-      const q = (h.queue_running || 0) + (h.queue_pending || 0);
-      this.health = { ok, checked: true, text: ok ? `${h.gpu || "GPU"} siap${q ? `, ${q} di antrean` : ""}` : "Server GPU belum siap" };
-    }).catch(() => { this.health = { ok: false, checked: true, text: "Tidak bisa terhubung" }; });
+      const q = h.queue || 0;
+      this.health = { ok: !!h.ready, checked: true, text: h.ready ? (q ? `Siap, ${q} di antrean` : "Siap") : "Server sedang disiapkan" };
+    }).catch(e => { this.health = { ok: false, checked: true, text: e.status === 503 ? "Server sedang disiapkan" : "Tidak bisa terhubung" }; });
     this.api.models().then(m => { if (m.aspect_ratios?.length) this.aspectRatios = m.aspect_ratios; })
       .catch(e => { if (e.status === 401) this.flash("API key salah atau belum diisi. Buka Pengaturan."); });
     this.jobs.filter(j => LIVE.includes(j.status)).forEach(j => this.follow(j.id));

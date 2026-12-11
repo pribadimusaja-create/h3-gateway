@@ -20,6 +20,17 @@ class Settings(BaseSettings):
     default_prompt_expansion: bool = True  # prompt expander H3-Image (lebih bagus, +10-20 dtk)
     job_timeout_s: int = 1800
 
+    # --- Cloudflare R2 (opsional) ---
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
+    r2_public_base_url: str = ""          # mis. https://cdn.domain-anda.com (custom domain bucket); kosong = presigned
+    r2_prefix: str = "h3"
+    r2_presign_ttl_s: int = 7 * 24 * 3600
+    r2_endpoint: str = ""                  # override (jurisdiction EU: https://<acc>.eu.r2.cloudflarestorage.com)
+    keep_local_copy: bool = False          # simpan juga di disk server bila R2 aktif
+
     # --- penyimpanan ---
     output_dir: str = "/workspace/outputs"
     max_upload_mb: int = 30

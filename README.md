@@ -32,6 +32,7 @@ Satu server GPU (Vast.ai) yang menyediakan **API publik + platform web** untuk:
 | `integrations/php/h3-proxy.php` | Proxy untuk hosting PHP (API key aman, tanpa masalah HTTPS) |
 | `integrations/node/h3-proxy.mjs` | Proxy Node/Express/Next.js |
 | `docs/API.md` | Referensi API + contoh cURL/JS/PHP/Python + webhook |
+| `docs/CLOUDFLARE.md` | Domain tetap via Cloudflare Tunnel + penyimpanan hasil di R2 |
 | `scripts/` | Setup & start di Vast (`setup_all.sh`, `start_all.sh`, `comfy/*`) |
 | `scripts/legacy-fastvideo/` | Jalur lama FastVideo/SGLang (tidak direkomendasikan) |
 
@@ -58,7 +59,8 @@ curl -s localhost:8000/health | jq
 ```
 Sebelumnya terima lisensi di Hugging Face: `MiniMaxAI/MiniMax-H3`, `Comfy-Org/MiniMax-H3`, `Comfy-Org/MiniMax-H3-Image`, `FastVideo/FastVideo-FastH3-Comfy`, `FastVideo/FastH3-OmniRef-Comfy`.
 
-**Alamat publik:** Vast memetakan port 8000 ke `IP:PORT_LUAR` (lihat tombol IP di kartu instance). Untuk HTTPS cepat set `GATEWAY_TUNNEL=1` (Cloudflare quick tunnel; URL berubah tiap restart — untuk produksi pakai named tunnel / domain sendiri dan isi `PUBLIC_BASE_URL`).
+**Alamat publik & penyimpanan (direkomendasikan):** **Cloudflare Tunnel** memberi domain tetap `https://api.domain-anda.com` tanpa membuka port, dan **Cloudflare R2** menyimpan hasil di `https://cdn.domain-anda.com` — panduan lengkap di [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md) (cukup isi `CF_TUNNEL_TOKEN`, `PUBLIC_BASE_URL`, dan variabel `R2_*`).
+Alternatif cepat: `GATEWAY_TUNNEL=1` (quick tunnel *.trycloudflare.com, URL berubah tiap restart) atau port Vast `IP:PORT_LUAR`.
 
 ## 2. Integrasi ke web Anda
 **Direkomendasikan:** proxy server-side, supaya API key tidak terlihat pengunjung dan web HTTPS bisa memanggil gateway HTTP.
@@ -79,7 +81,8 @@ videoEl.src = done.outputs[0].url;
 ```
 
 ## 3. Operasional
-- Log: `/workspace/logs/{comfyui,gateway,tunnel}.log` · hasil: `/workspace/outputs/files/` · job: `/workspace/outputs/jobs/`
+- Log: `/workspace/logs/{comfyui,gateway,tunnel}.log`; hasil: R2 atau `/workspace/outputs/files/`; data job: `/workspace/outputs/jobs/`
+- `GET /health` publik hanya berisi status siap & antrean; detail server ada di `GET /v1/status` (butuh API key).
 - `tmux attach -t h3` untuk melihat proses; `bash scripts/stop_all.sh` untuk berhenti.
 - Hemat biaya: **Stop** instance saat tidak dipakai (model tetap tersimpan, hanya biaya disk); **Destroy** menghapus semua.
 - Satu GPU = satu job sekaligus; job lain mengantre otomatis.

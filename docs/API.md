@@ -9,7 +9,8 @@ Dokumentasi interaktif (Swagger): `GET /docs` di gateway.
 ## Alur
 1. `POST` pekerjaan → respons `202` berisi `id` dan `status: "pending"`.
 2. Poll `GET /v1/jobs/{id}` tiap 2 detik **atau** pasang `webhook_url` **atau** tambah `?wait=true` (sinkron, maks ±5 menit).
-3. Saat `status: "completed"`, `outputs[].url` berisi URL bertanda tangan (berlaku 24 jam) yang bisa langsung dipakai di `<img>`/`<video>` tanpa API key.
+3. Saat `status: "completed"`, `outputs[].url` bisa langsung dipakai di `<img>`/`<video>` tanpa API key:
+   URL CDN R2 permanen (bila `R2_PUBLIC_BASE_URL` diisi), URL presigned R2 (7 hari), atau URL gateway bertanda tangan (24 jam) bila R2 tidak dipakai. `outputs[].storage` = `r2` | `local`.
 
 Status: `pending` → `queued` (`queue_position`) → `running` → `completed` | `failed` (`error`) | `cancelled`.
 
@@ -51,7 +52,8 @@ JSON: `prompt`, `aspect_ratio` (default `1:1`), `megapixels` (0.25–16, default
 ### Lainnya
 - `GET /v1/jobs/{id}` · `GET /v1/jobs?limit=50` · `DELETE /v1/jobs/{id}` (batalkan)
 - `GET /v1/models` — workflow terpasang, daftar aspect ratio, batas parameter
-- `GET /health` — status gateway, ComfyUI, GPU, antrean (tanpa auth)
+- `GET /health` — publik: `{"status":"ok","ready":true,"queue":0}` (503 saat server belum siap)
+- `GET /v1/status` — detail server, workflow, penyimpanan (butuh API key)
 
 ## Contoh
 

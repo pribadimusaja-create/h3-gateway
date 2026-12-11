@@ -20,4 +20,10 @@ grep -q '.local/bin' ~/.bashrc 2>/dev/null || echo 'export PATH="$HOME/.local/bi
 log "Install huggingface CLI (hf) + hf_transfer…"
 uv tool install --force "huggingface_hub[cli,hf_transfer]"
 hf version 2>/dev/null || hf --help >/dev/null
+if ! command -v cloudflared >/dev/null; then
+  log "Install cloudflared…"
+  ARCH="$(dpkg --print-architecture)"
+  curl -fsSL -o /usr/local/bin/cloudflared "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${ARCH}" \
+    && chmod +x /usr/local/bin/cloudflared || warn "Gagal install cloudflared (tunnel tidak tersedia)"
+fi
 log "Selesai."
