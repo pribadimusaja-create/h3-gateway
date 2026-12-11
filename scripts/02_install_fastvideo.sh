@@ -6,7 +6,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 if [[ ! -d "$FASTVIDEO_DIR/.git" ]]; then
   log "Clone FastVideo…"
-  git clone --depth 1 --filter=blob:limit=5m https://github.com/hao-ai-lab/FastVideo.git "$FASTVIDEO_DIR"
+  git clone --depth 1 https://github.com/hao-ai-lab/FastVideo.git "$FASTVIDEO_DIR"
 else
   log "Update FastVideo…"; git -C "$FASTVIDEO_DIR" pull --ff-only --depth 1 || warn "git pull gagal, pakai versi yang ada."
 fi
