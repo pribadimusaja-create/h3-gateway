@@ -15,7 +15,7 @@ log = logging.getLogger("h3gw.progress")
 # bobot kira-kira proporsional waktu eksekusi di GPU
 WEIGHTS = {
     "KSampler": 60, "KSamplerAdvanced": 60, "SamplerCustomAdvanced": 60, "SamplerCustom": 60,
-    "TextGenerateV2": 22, "TextGenerate": 22,
+    "TextGenerateV2": 50, "TextGenerate": 50,
     "VAEDecode": 8, "VAEDecodeTiled": 8, "VAEDecodeAudio": 3,
     "UNETLoader": 4, "CLIPLoader": 3, "DualCLIPLoader": 3, "VAELoader": 1,
     "MiniMaxH3ImageConditioning": 3, "MiniMaxH3ImageToVideo": 4,

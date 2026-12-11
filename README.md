@@ -27,7 +27,7 @@ Satu server GPU (Vast.ai) yang menyediakan **API publik + platform web** untuk:
 | Path | Isi |
 |---|---|
 | `gateway/` | API FastAPI (`app/`), workflow ComfyUI format API + `bindings.json` (`workflows/`) |
-| `platform/` | Aplikasi web statis (H3 Studio) — deploy di hosting mana pun, juga tersaji di `/app` gateway |
+| `platform/` | Aplikasi web H3 Studio (Alpine.js 15 KB, tanpa build) — deploy di hosting mana pun, juga tersaji di `/app` gateway |
 | `sdk/js/h3-client.js` | SDK JavaScript (browser & Node 18+) |
 | `integrations/php/h3-proxy.php` | Proxy untuk hosting PHP (API key aman, tanpa masalah HTTPS) |
 | `integrations/node/h3-proxy.mjs` | Proxy Node/Express/Next.js |
@@ -67,7 +67,7 @@ Sebelumnya terima lisensi di Hugging Face: `MiniMaxAI/MiniMax-H3`, `Comfy-Org/Mi
 - **Node/Next.js/Express:** `integrations/node/h3-proxy.mjs` (handler siap pakai atau server mandiri). Base URL = `https://web-anda.com/api/h3`.
 - Tambahkan login/kuota/billing Anda di fungsi `authorize_user()` / `authorizeUser()`.
 
-**Platform siap pakai:** unggah folder `platform/` (index.html, h3-client.js) ke hosting statis apa pun (cPanel, Netlify, Vercel, S3). Isi `config.js` (`window.H3_API_URL = ".../h3-proxy.php"`) atau atur lewat tombol ⚙ Pengaturan.
+**Platform siap pakai:** unggah seluruh folder `platform/` (index.html, app.js, styles.css, h3-client.js, vendor/) ke hosting statis apa pun (cPanel, Netlify, Vercel, S3). Isi `config.js` (`window.H3_API_URL = ".../h3-proxy.php"`) atau atur lewat tombol ⚙ Pengaturan.
 
 **Kode sendiri:** pakai `sdk/js/h3-client.js` atau HTTP biasa — lihat [`docs/API.md`](docs/API.md).
 
