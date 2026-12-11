@@ -103,7 +103,7 @@
     </div>
     <div class="board">
       <template x-if="!jobs.length">
-        <div class="empty"><strong>Belum ada hasil</strong>Tulis prompt di sebelah kiri, lalu tekan tombol biru. Hasil muncul di sini lengkap dengan progresnya.</div>
+        <div class="empty"><strong>Belum ada hasil</strong>Tulis prompt, lalu tekan tombol biru. Hasil muncul di sini lengkap dengan progresnya.</div>
       </template>
       <template x-for="j in jobs" :key="j.id">
         <article class="take" :class="isLive(j) && 'live'">
