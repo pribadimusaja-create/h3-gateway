@@ -45,7 +45,7 @@ curl -s localhost:8000/health
 Alamat publik: di Vast → *Instances* → klik IP:port → cari mapping `8000/tcp`.
 
 ### Otomatis via template Vast
-Isi **On-start Script** dengan isi `scripts/vast_onstart.sh` (ganti `REPO_URL`), dan tambah Environment Variables `HF_TOKEN`, `GATEWAY_API_KEYS`, `VIDEO_PROFILE`, plus `-p 8000:8000` di Docker options.
+Isi **On-start Script** dengan `bash /workspace/h3-gateway/scripts/vast_onstart.sh` setelah clone (lihat template), dan Environment Variables `GH_TOKEN`, `HF_TOKEN`, `GATEWAY_API_KEYS`, `SERVICES`, `VIDEO_PROFILE`, plus `-p 8000:8000`.
 
 ## Script
 | Script | Fungsi |
