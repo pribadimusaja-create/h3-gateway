@@ -224,7 +224,8 @@ async def models(_: str = Depends(require_key)):
 
 # model video -> (workflow, file UNET yang harus ada di ComfyUI)
 VIDEO_MODELS = {
-    "fasth3": ("fasth3_t2v", None),                                   # FastH3 8-step (default, tercepat)
+    "fasth3": ("fasth3_t2v", None),
+    "fasth3_nsfw": ("fasth3_modif", None),                                   # FastH3 8-step (default, tercepat)
     "sulphur3": ("sulphur3_t2v", "sulphur3/s3.safetensors"),          # Sulphur-3, 20 langkah
     "sulphur3_turbo": ("sulphur3_turbo_t2v", "sulphur3/s3.safetensors"),  # Sulphur-3 + Lightning LoRA, 6 langkah
 }
