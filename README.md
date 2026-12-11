@@ -33,6 +33,7 @@ Satu server GPU (Vast.ai) yang menyediakan **API publik + platform web** untuk:
 | `integrations/node/h3-proxy.mjs` | Proxy Node/Express/Next.js |
 | `docs/API.md` | Referensi API + contoh cURL/JS/PHP/Python + webhook |
 | `docs/CLOUDFLARE.md` | Domain tetap via Cloudflare Tunnel + penyimpanan hasil di R2 |
+| `docs/VAST_ONOFF.md` | Menyalakan/mematikan instance Vast.ai dari backend web (start, stop, idle auto-stop) |
 | `scripts/` | Setup & start di Vast (`setup_all.sh`, `start_all.sh`, `comfy/*`) |
 | `scripts/legacy-fastvideo/` | Jalur lama FastVideo/SGLang (tidak direkomendasikan) |
 
