@@ -15,7 +15,7 @@ Simpan di environment backend Genexa (jangan di frontend, jangan di Git):
 
 ```env
 VAST_API_KEY=xxxxxxxx               # dari https://cloud.vast.ai/manage-keys/ → +New
-VAST_INSTANCE_ID=65238778           # ID instance di halaman Instances Vast
+VAST_INSTANCE_ID=65253411           # ID instance di halaman Instances Vast
 H3_API_BASE=https://api.genexa.io
 H3_API_KEY=xxxxxxxx                 # GATEWAY_API_KEYS di .env server
 H3_IDLE_STOP_MINUTES=15             # matikan otomatis setelah X menit tanpa job
