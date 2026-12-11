@@ -6,12 +6,15 @@ export PATH="$HOME/.local/bin:$PATH"
 
 if [[ ! -d "$FASTVIDEO_DIR/.git" ]]; then
   log "Clone FastVideo…"
-  git clone --depth 1 https://github.com/hao-ai-lab/FastVideo.git "$FASTVIDEO_DIR"
+  git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/hao-ai-lab/FastVideo.git "$FASTVIDEO_DIR"
 else
   log "Update FastVideo…"; git -C "$FASTVIDEO_DIR" pull --ff-only --depth 1 || warn "git pull gagal, pakai versi yang ada."
 fi
 # Opsional: kunci ke commit tertentu agar reproducible
 if [[ -n "${FASTVIDEO_COMMIT:-}" ]]; then git -C "$FASTVIDEO_DIR" checkout "$FASTVIDEO_COMMIT"; fi
+# Submodule (cutlass, dll) wajib untuk build fastvideo-kernel
+log "Sinkron submodule (cutlass)…"
+git -C "$FASTVIDEO_DIR" submodule update --init --recursive --depth 1
 
 [[ -d "$VENV_VIDEO" ]] || uv venv --python 3.12 --seed "$VENV_VIDEO"
 source "$VENV_VIDEO/bin/activate"
