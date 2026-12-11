@@ -26,6 +26,13 @@ if has_service video; then
     loras/minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors \
     loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors
 fi
+if has_service video && [[ "${FASTH3:-1}" == 1 ]]; then
+  log "↓ FastH3 8-step (FastVideo, versi ComfyUI) + VAE INT8 + TE INT8 (template resmi)"
+  dl FastVideo/FastVideo-FastH3-Comfy diffusion_models/fastvideo_fasth3_8step_v2_pruned_int8_convrot.safetensors
+  dl FastVideo/FastH3-OmniRef-Comfy  diffusion_models/fasth3_omniref_8step_pruned_int8_convrot.safetensors
+  dl Comfy-Org/MiniMax-H3 vae/minimax_h3_video_vae_int8_convrot.safetensors \
+     text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors
+fi
 if has_service image; then
   log "↓ MiniMax H3-Image (INT8, VAE, prompt expander)"
   dl Comfy-Org/MiniMax-H3-Image \
