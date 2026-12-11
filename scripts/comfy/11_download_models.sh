@@ -14,7 +14,9 @@ export HF_HUB_ENABLE_HF_TRANSFER=0 HF_XET_HIGH_PERFORMANCE=1
 # Bila ukuran tidak bertambah 90 dtk, proses hf dihentikan supaya dl() mengulang (lanjut dari .incomplete).
 watch_dl() { local f="$1" total="$2" prev=0 still=0
   while sleep 5; do
-    local cur; cur=$(du -sb "$M/.cache/huggingface/download" 2>/dev/null | cut -f1); cur=${cur:-0}
+    # ukur file .incomplete yang sedang ditulis (terbaru), bukan seluruh folder cache:
+    # sisa .incomplete dari percobaan yang diulang tidak ikut terhitung (persen tidak lewat 100%).
+    local cur; cur=$(find "$M/.cache/huggingface/download" -name '*.incomplete' -printf '%T@ %s\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2); cur=${cur:-0}
     if [[ "$cur" == "$prev" ]]; then still=$((still+1)); else still=0; fi
     if (( still >= 18 )); then warn "unduhan $f diam 90 dtk — diulang"; pkill -f "bin/hf download" || true; still=0; fi
     [[ "$cur" -gt 0 && "$total" -gt 0 ]] || { prev=$cur; continue; }
@@ -38,6 +40,7 @@ dl() { local repo="$1"; shift
     for i in 1 2 3; do hf download "$repo" "$f" --local-dir "$M" >/dev/null 2>&1 && { ok=1; break; }; warn "ulang ($i)…"; sleep 5; done
     kill $W 2>/dev/null || true; wait $W 2>/dev/null || true
     [[ $ok == 1 ]] || die "Gagal unduh $f dari $repo"
+    find "$M/.cache/huggingface/download" -name '*.incomplete' -delete 2>/dev/null || true   # buang sisa percobaan gagal
     log "✓ selesai: $f"
   done; }
 
