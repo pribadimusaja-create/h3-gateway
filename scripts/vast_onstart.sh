@@ -6,6 +6,7 @@
 #   GATEWAY_API_KEYS  API key gateway (pisahkan dengan koma)
 #   Opsional override .env: SERVICES, VIDEO_PROFILE, VIDEO_GPUS, IMAGE_GPUS, IMAGE_NUM_GPUS, IMAGE_BACKEND, GATEWAY_PORT
 # Pertama kali: setup penuh (log: /workspace/setup.log). Restart: langsung start.
+mkdir -p /workspace
 exec >> /workspace/onstart.log 2>&1
 echo "=== onstart $(date) ==="
 REPO="${REPO:-pribadimusaja-create/h3-gateway}"
