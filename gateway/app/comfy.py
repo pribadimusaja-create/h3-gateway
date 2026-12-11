@@ -10,6 +10,7 @@ import uuid
 import httpx
 
 from .config import settings
+from .progress import ProgressTracker
 
 
 class ComfyError(RuntimeError):
@@ -85,6 +86,8 @@ class ComfyClient:
         self.base = base.rstrip("/")
         self.client_id = uuid.uuid4().hex
         self._choices: dict[str, list[str]] = {}
+        ws = re.sub(r"^http", "ws", self.base)
+        self.tracker = ProgressTracker(f"{ws}/ws?clientId={self.client_id}")
 
     async def health(self) -> dict:
         async with httpx.AsyncClient(timeout=5) as c:
@@ -117,14 +120,26 @@ class ComfyClient:
         return f"{j['subfolder']}/{j['name']}" if j.get("subfolder") else j["name"]
 
     async def run(self, prompt: dict, output_node: str, on_progress=None, timeout: int = 1800) -> list[dict]:
+        pid = str(uuid.uuid4())
+        prog = self.tracker.track(pid, prompt)  # daftar sebelum submit agar event awal tidak hilang
         async with httpx.AsyncClient(timeout=30) as c:
-            r = await c.post(f"{self.base}/prompt", json={"prompt": prompt, "client_id": self.client_id})
+            r = await c.post(f"{self.base}/prompt", json={"prompt": prompt, "client_id": self.client_id, "prompt_id": pid})
             if r.status_code >= 400:
+                self.tracker.forget(pid)
                 raise ComfyError(f"ComfyUI menolak workflow: {r.text[:800]}")
-            pid = r.json()["prompt_id"]
+            real = r.json().get("prompt_id", pid)
+            if real != pid:  # ComfyUI lama yang mengabaikan prompt_id klien
+                self.tracker.prompts[real] = self.tracker.prompts.pop(pid)
+                pid = real
             t0 = time.time()
+            try:
+                return await self._wait(c, pid, prog, output_node, on_progress, timeout, t0)
+            finally:
+                self.tracker.forget(pid)
+
+    async def _wait(self, c, pid, prog, output_node, on_progress, timeout, t0):
             while True:
-                await asyncio.sleep(1.5)
+                await asyncio.sleep(1.0)
                 h = (await c.get(f"{self.base}/history/{pid}")).json()
                 if pid in h:
                     entry = h[pid]
@@ -142,9 +157,10 @@ class ComfyClient:
                         return files
                 elif on_progress:
                     q = (await c.get(f"{self.base}/queue")).json()
-                    running = any(x[1] == pid for x in q.get("queue_running", []))
+                    running = prog.started or any(x[1] == pid for x in q.get("queue_running", []))
                     pos = next((i for i, x in enumerate(q.get("queue_pending", [])) if x[1] == pid), None)
-                    on_progress("running" if running else "queued", pos)
+                    on_progress("running" if running else "queued", pos, prog.percent(),
+                                prog.stage() if running else "Menunggu antrean", prog.eta())
                 if time.time() - t0 > timeout:
                     await c.post(f"{self.base}/interrupt")
                     raise ComfyError("timeout")

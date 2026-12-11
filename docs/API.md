@@ -13,6 +13,15 @@ Dokumentasi interaktif (Swagger): `GET /docs` di gateway.
 
 Status: `pending` → `queued` (`queue_position`) → `running` → `completed` | `failed` (`error`) | `cancelled`.
 
+Selama berjalan, job juga berisi:
+| field | contoh | keterangan |
+|---|---|---|
+| `progress` | `58` | persen 0–100 (berbobot per tahap, selalu naik; 100 saat selesai) |
+| `stage` | `"Sampling 3/8"` | tahap saat ini: Menunggu antrean, Memuat model, Prompt expander 62%, Encode prompt, Sampling n/N, Decode, Menyimpan |
+| `eta_s` | `12` | perkiraan sisa detik (mulai muncul setelah ±5%) |
+
+Cukup poll `GET /v1/jobs/{id}` tiap 1–2 detik untuk menampilkan progress bar.
+
 ## Endpoint
 
 ### `POST /v1/video` — teks → video + audio stereo (FastH3 8-step)
@@ -61,7 +70,7 @@ curl -X POST "$H3/v1/image/edit?wait=true" -H "X-API-Key: $KEY" \
 import { H3Client } from "./h3-client.js";
 const h3 = new H3Client({ baseUrl: "https://web-anda.com/api/h3" });     // via proxy, tanpa apiKey
 const job = await h3.imageEdit({ prompt: "Ubah latar <Picture 1> jadi pantai", images: [input.files[0]] });
-const done = await h3.wait(job.id, { onUpdate: j => console.log(j.status) });
+const done = await h3.wait(job.id, { onUpdate: j => console.log(j.progress + "%", j.stage) });
 img.src = done.outputs[0].url;
 ```
 

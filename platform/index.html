@@ -40,6 +40,9 @@
   .chip { font-size:11.5px; padding:2px 8px; border-radius:20px; background:#252b38; }
   .chip.completed{background:#173b28;color:#7be0a6} .chip.failed,.chip.cancelled{background:#3d1b1b;color:#ff9a9a} .chip.running,.chip.queued,.chip.pending{background:#3a3014;color:#ffd27a}
   .actions { display:flex; gap:6px; padding:0 12px 12px; } .actions a, .actions button { font-size:12.5px; padding:6px 10px; text-decoration:none; color:var(--text); }
+  .prog { width:78%; text-align:center; } .bar { height:8px; background:#252b38; border-radius:6px; overflow:hidden; margin:10px 0 6px; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,var(--acc),#8fb0ff); transition:width .6s ease; }
+  .pct { font-size:22px; font-weight:700; } .stg { font-size:12.5px; color:var(--mute); }
   .spin { width:28px; height:28px; border:3px solid #333a4a; border-top-color:var(--acc); border-radius:50%; animation:s 1s linear infinite; } @keyframes s{to{transform:rotate(360deg)}}
   dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:14px; width:min(520px,92vw); }
   dialog::backdrop { background:#0009; }
@@ -204,8 +207,15 @@ function track(job) {
   jobs.set(job.id, { ...job, _t0: Date.now() });
   render();
   if (!["completed", "failed", "cancelled"].includes(job.status))
-    api.wait(job.id, { onUpdate: j => { jobs.set(j.id, { ...jobs.get(j.id), ...j }); render(); } })
+    api.wait(job.id, { interval: 1000, onUpdate: j => { jobs.set(j.id, { ...jobs.get(j.id), ...j }); render(); } })
        .catch(err => { const j = err.body || {}; jobs.set(job.id, { ...jobs.get(job.id), ...j, status: j.status || "failed", error: err.message }); render(); });
+}
+function progressBox(j) {
+  const p = Math.max(0, Math.min(100, j.progress || 0));
+  const eta = j.eta_s != null && j.status === "running" ? ` · ±${j.eta_s} dtk lagi` : "";
+  const stage = j.status === "queued" && j.queue_position != null ? `Antrean #${j.queue_position + 1}` : (j.stage || "Menyiapkan");
+  return `<div class="prog"><div class="pct">${p}%</div><div class="bar"><i style="width:${p}%"></i></div>
+          <div class="stg">${esc(stage)}${eta}</div></div>`;
 }
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function render() {
@@ -214,7 +224,8 @@ function render() {
   $("#jobs").innerHTML = list.map(j => {
     const o = (j.outputs || [])[0];
     const media = o ? (o.mime?.startsWith("video") ? `<video src="${o.url}" controls playsinline loop></video>` : `<img src="${o.url}" loading="lazy">`)
-                    : j.status === "failed" || j.status === "cancelled" ? `<span style="color:var(--bad)">✕</span>` : `<div class="spin"></div>`;
+                    : j.status === "failed" || j.status === "cancelled" ? `<span style="color:var(--bad)">✕</span>`
+                    : progressBox(j);
     const secs = j.duration_s ? `${j.duration_s}s` : j._t0 ? `${Math.round((Date.now() - j._t0) / 1000)}s…` : "";
     const label = { video: "Video", image_edit: "Edit", image: "Gambar" }[j.type] || j.type;
     return `<article class="job"><div class="media">${media}</div>

@@ -6,7 +6,7 @@
  *   // Di browser publik JANGAN taruh apiKey; arahkan baseUrl ke proxy server Anda (integrations/php|node).
  *
  *   const job  = await h3.video({ prompt: "kucing melompat", seconds: 5, aspect_ratio: "16:9" });
- *   const done = await h3.wait(job.id, { onUpdate: j => console.log(j.status) });
+ *   const done = await h3.wait(job.id, { onUpdate: j => console.log(j.progress + "%", j.stage) });
  *   console.log(done.outputs[0].url);   // URL bertanda tangan, langsung untuk <video src>
  *
  *   const edit = await h3.imageEdit({ prompt: "Ubah latar <Picture 1> jadi pantai", images: [fileInput.files[0]] });

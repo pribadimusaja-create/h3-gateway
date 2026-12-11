@@ -42,7 +42,7 @@ from .jobs import JobStore
 log = logging.getLogger("h3gw")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-app = FastAPI(title="H3 Gateway", version="2.0.0",
+app = FastAPI(title="H3 Gateway", version="2.1.0",
               description="API MiniMax H3 (video+audio) & H3-Image (edit/generate) di atas ComfyUI.")
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
                    allow_methods=["*"], allow_headers=["*"], expose_headers=["*"])
@@ -112,10 +112,10 @@ async def run_job(jid: str, wf_name: str, params: dict, uploads: list[tuple[byte
         names = [await comfy.upload(d, n) for d, n in uploads]
         prompt, out_node = workflows.build(wf_name, params, names)
 
-        def progress(state, pos):
-            store.update(jid, status=state, queue_position=pos)
+        def progress(state, pos, pct, stage, eta):
+            store.update(jid, status=state, queue_position=pos, progress=pct, stage=stage, eta_s=eta)
 
-        store.update(jid, status="queued", started_at=int(time.time()))
+        store.update(jid, status="queued", started_at=int(time.time()), progress=0, stage="Menunggu antrean")
         t0 = time.time()
         files = await comfy.run(prompt, out_node, on_progress=progress, timeout=settings.job_timeout_s)
         outputs = []
@@ -126,11 +126,12 @@ async def run_job(jid: str, wf_name: str, params: dict, uploads: list[tuple[byte
             (FILES / name).write_bytes(data)
             outputs.append({"file": name, "mime": mimetypes.guess_type(name)[0] or "application/octet-stream",
                             "bytes": len(data)})
-        store.update(jid, status="completed", outputs=outputs, duration_s=round(time.time() - t0, 2))
+        store.update(jid, status="completed", outputs=outputs, duration_s=round(time.time() - t0, 2),
+                     progress=100, stage="Selesai", eta_s=0)
         log.info("job %s selesai %.1fs", jid, time.time() - t0)
     except Exception as e:  # noqa: BLE001
         log.exception("job %s gagal", jid)
-        store.update(jid, status="failed", error=str(e))
+        store.update(jid, status="failed", error=str(e), stage="Gagal")
     await send_webhook(jid)
 
 
@@ -170,9 +171,15 @@ def seed_or_random(seed):
 
 
 # ---------------------------------------------------------------- endpoints
+@app.on_event("startup")
+async def _startup():
+    comfy.tracker.start()
+
+
 @app.get("/health")
 async def health():
-    out = {"gateway": "ok", "version": app.version, "workflows": workflows.names()}
+    out = {"gateway": "ok", "version": app.version, "workflows": workflows.names(),
+           "progress_stream": comfy.tracker.connected}
     try:
         out.update(await comfy.health())
     except Exception as e:  # noqa: BLE001

@@ -28,7 +28,8 @@ class JobStore:
     def create(self, kind: str, params: dict, owner: str) -> dict:
         jid = f"{kind}_{uuid.uuid4().hex[:20]}"
         job = {"id": jid, "type": kind, "status": "pending", "created_at": int(time.time()), "started_at": None,
-               "completed_at": None, "duration_s": None, "queue_position": None, "params": params,
+               "completed_at": None, "duration_s": None, "queue_position": None,
+               "progress": 0, "stage": "Menunggu", "eta_s": None, "params": params,
                "owner": owner, "error": None, "outputs": []}
         with self._lock:
             self._jobs[jid] = job
