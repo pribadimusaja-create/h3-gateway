@@ -91,7 +91,7 @@ class ComfyClient:
             s = (await c.get(f"{self.base}/system_stats")).json()
             q = (await c.get(f"{self.base}/queue")).json()
         dev = (s.get("devices") or [{}])[0]
-        return {"comfyui": s.get("system", {}).get("comfyui_version"), "gpu": dev.get("name"),
+        return {"comfyui": s.get("system", {}).get("comfyui_version"), "gpu": re.sub(r"^cuda:\d+\s*|\s*:\s*\w+$", "", dev.get("name") or "").replace("NVIDIA ", ""),
                 "vram_free_gb": round(dev.get("vram_free", 0) / 2**30, 1),
                 "queue_running": len(q.get("queue_running", [])), "queue_pending": len(q.get("queue_pending", []))}
 
