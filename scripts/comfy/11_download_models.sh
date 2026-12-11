@@ -10,9 +10,33 @@ export HF_HUB_ENABLE_HF_TRANSFER=0 HF_XET_HIGH_PERFORMANCE=1
 
 : "${H3_TE:=qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors}"   # int8_convrot untuk GPU non-Blackwell
 
+# Progres per file (persen, GB, kecepatan) dicetak tiap 5 dtk — tetap terlihat walau output ke log.
+watch_dl() { local f="$1" total="$2" prev=0
+  while sleep 5; do
+    local cur; cur=$(du -sb "$M/.cache/huggingface/download" 2>/dev/null | cut -f1); cur=${cur:-0}
+    [[ "$cur" -gt 0 && "$total" -gt 0 ]] || continue
+    awk -v f="$f" -v c="$cur" -v t="$total" -v p="$prev" 'BEGIN{printf "[h3]   %-58s %3d%%  %6.1f/%.1f GB  %5.0f MB/s\n", f, c*100/t, c/2^30, t/2^30, (c-p)/5/2^20}'
+    prev=$cur
+  done; }
+remote_size() { python3 - "$@" <<'PY' 2>/dev/null || echo 0
+import sys
+from huggingface_hub import HfApi
+info = HfApi().get_paths_info(sys.argv[1], [sys.argv[2]])
+print(info[0].size if info and getattr(info[0], "size", None) else 0)
+PY
+}
 dl() { local repo="$1"; shift
-  for i in 1 2 3; do hf download "$repo" "$@" --local-dir "$M" && return 0; warn "ulang ($i)…"; sleep 5; done
-  die "Gagal unduh dari $repo"; }
+  for f in "$@"; do
+    if [[ -s "$M/$f" ]]; then log "✓ sudah ada: $f"; continue; fi
+    local total; total=$(remote_size "$repo" "$f")
+    log "↓ $f ($(awk -v t="${total:-0}" 'BEGIN{printf "%.1f", t/2^30}') GB)"
+    watch_dl "$(basename "$f")" "${total:-0}" & local W=$!
+    local ok=0
+    for i in 1 2 3; do hf download "$repo" "$f" --local-dir "$M" >/dev/null 2>&1 && { ok=1; break; }; warn "ulang ($i)…"; sleep 5; done
+    kill $W 2>/dev/null; wait $W 2>/dev/null
+    [[ $ok == 1 ]] || die "Gagal unduh $f dari $repo"
+    log "✓ selesai: $f"
+  done; }
 
 if has_service video; then
   log "↓ MiniMax H3 video (FL2VA + Ref2VA INT8, TE, VAE, Turbo LoRA)"
