@@ -33,7 +33,12 @@ die()  { echo -e "\033[1;31m[h3:error]\033[0m $*" >&2; exit 1; }
 
 # Deteksi versi CUDA driver -> backend torch untuk uv
 detect_torch_backend() {
-  local cuda
-  cuda="$(nvidia-smi 2>/dev/null | grep -oP 'CUDA Version: \K[0-9]+' || echo 12)"
-  if (( cuda >= 13 )); then echo cu130; else echo cu126; fi
+  [[ -n "${TORCH_BACKEND:-}" ]] && { echo "$TORCH_BACKEND"; return; }
+  local cuda cc
+  cuda="$(nvidia-smi 2>/dev/null | grep -oE 'CUDA Version: *[0-9]+' | grep -oE '[0-9]+$' | head -1)"
+  cc="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | cut -d. -f1)"
+  # Blackwell (sm_100/sm_120) butuh CUDA >= 12.8 → pakai cu130 bila driver mendukung
+  if (( ${cuda:-12} >= 13 )); then echo cu130
+  elif (( ${cc:-0} >= 10 )); then echo cu128
+  else echo cu126; fi
 }
