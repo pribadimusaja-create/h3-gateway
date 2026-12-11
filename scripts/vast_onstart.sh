@@ -2,7 +2,7 @@
 # Tempel isi file ini ke kolom "On-start Script" di template Vast.ai.
 # Ganti REPO_URL dengan repo git Anda yang berisi project ini (privat boleh, pakai token).
 # Instance pertama kali: setup penuh. Restart berikutnya: langsung start.
-REPO_URL="${REPO_URL:-https://github.com/USERNAME/h3-gateway.git}"
+REPO_URL="${REPO_URL:-https://github.com/pribadimusaja-create/h3-gateway.git}"
 cd /workspace
 [[ -d h3-gateway ]] || git clone "$REPO_URL" h3-gateway
 cd h3-gateway
