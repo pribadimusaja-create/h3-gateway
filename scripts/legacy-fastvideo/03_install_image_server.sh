@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install server untuk MiniMax-H3-Image (image edit). FastVideo belum mendukung H3-Image,
 # jadi dipakai SGLang (default) atau vLLM-Omni — keduanya disebut di model card resmi.
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/../common.sh"
 has_service image || { log "SERVICES tanpa 'image' — lewati."; exit 0; }
 export PATH="$HOME/.local/bin:$PATH"
 

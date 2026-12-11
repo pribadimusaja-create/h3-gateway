@@ -1,0 +1,331 @@
+{
+ "9": {
+  "inputs": {
+   "filename_prefix": "gw/h3_image_edit",
+   "images": [
+    "42",
+    0
+   ]
+  },
+  "class_type": "SaveImage",
+  "_meta": {
+   "title": "Save Image"
+  }
+ },
+ "29": {
+  "inputs": {
+   "unet_name": "minimax_h3_image_pruned_int8_convrot.safetensors",
+   "weight_dtype": "default"
+  },
+  "class_type": "UNETLoader",
+  "_meta": {
+   "title": "Load Diffusion Model"
+  }
+ },
+ "30": {
+  "inputs": {
+   "clip_name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+   "type": "minimax",
+   "device": "default"
+  },
+  "class_type": "CLIPLoader",
+  "_meta": {
+   "title": "Load CLIP"
+  }
+ },
+ "31": {
+  "inputs": {
+   "vae_name": "minimax_h3_image_vae_fp16.safetensors"
+  },
+  "class_type": "VAELoader",
+  "_meta": {
+   "title": "Load VAE"
+  }
+ },
+ "32": {
+  "inputs": {
+   "prompt": [
+    "37",
+    0
+   ],
+   "width": [
+    "50",
+    0
+   ],
+   "height": [
+    "50",
+    1
+   ],
+   "clip": [
+    "30",
+    0
+   ],
+   "vae": [
+    "31",
+    0
+   ],
+   "images.image_1": [
+    "48",
+    0
+   ]
+  },
+  "class_type": "MiniMaxH3ImageConditioning",
+  "_meta": {
+   "title": "MiniMax H3 Image Conditioning"
+  }
+ },
+ "33": {
+  "inputs": {
+   "conditioning": [
+    "32",
+    0
+   ]
+  },
+  "class_type": "ConditioningZeroOut",
+  "_meta": {
+   "title": "Conditioning Zero Out"
+  }
+ },
+ "34": {
+  "inputs": {
+   "prompt": [
+    "40",
+    0
+   ],
+   "max_length": 8196,
+   "sampling_mode": "on",
+   "sampling_mode.temperature": 1.0,
+   "sampling_mode.top_k": 20,
+   "sampling_mode.top_p": 0.95,
+   "sampling_mode.min_p": 0.0,
+   "sampling_mode.repetition_penalty": 1.0,
+   "sampling_mode.presence_penalty": 0.0,
+   "sampling_mode.seed": 0,
+   "thinking": true,
+   "use_default_template": true,
+   "mtp": "auto",
+   "clip": [
+    "35",
+    0
+   ],
+   "images.image1": [
+    "48",
+    0
+   ],
+   "system_prompt": [
+    "36",
+    0
+   ]
+  },
+  "class_type": "TextGenerateV2",
+  "_meta": {
+   "title": "Generate Text"
+  }
+ },
+ "35": {
+  "inputs": {
+   "clip_name": "qwen3.5_9b_w4a8_gptq.safetensors",
+   "type": "minimax",
+   "device": "default"
+  },
+  "class_type": "CLIPLoader",
+  "_meta": {
+   "title": "Load CLIP"
+  }
+ },
+ "36": {
+  "inputs": {
+   "value": "Reason in the thinking section first. The visible final content must be exactly one JSON object with exactly two keys: expanded_caption and aspect_ratio. Every ASCII double quotation mark used as caption content inside expanded_caption must be serialized as the JSON escape sequence \\\". Do not output text outside that object."
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "Text (system_prompt)"
+  }
+ },
+ "37": {
+  "inputs": {
+   "source": [
+    "41",
+    0
+   ]
+  },
+  "class_type": "PreviewAny",
+  "_meta": {
+   "title": "Preview as Text"
+  }
+ },
+ "38": {
+  "inputs": {
+   "seed": 0,
+   "steps": 6,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 1.0,
+   "model": [
+    "29",
+    0
+   ],
+   "positive": [
+    "32",
+    0
+   ],
+   "negative": [
+    "33",
+    0
+   ],
+   "latent_image": [
+    "32",
+    1
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "KSampler"
+  }
+ },
+ "39": {
+  "inputs": {
+   "value": "@template:image_minimax_h3_image_edit#Text (task_prompt)"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "Text (task_prompt)"
+  }
+ },
+ "40": {
+  "inputs": {
+   "string": [
+    "39",
+    0
+   ],
+   "find": "{input text}",
+   "replace": [
+    "43",
+    0
+   ]
+  },
+  "class_type": "StringReplace",
+  "_meta": {
+   "title": "Replace Text"
+  }
+ },
+ "41": {
+  "inputs": {
+   "switch": [
+    "61",
+    0
+   ],
+   "on_false": [
+    "43",
+    0
+   ],
+   "on_true": [
+    "44",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "If/Else Switch"
+  }
+ },
+ "42": {
+  "inputs": {
+   "samples": [
+    "38",
+    0
+   ],
+   "vae": [
+    "31",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "VAE Decode"
+  }
+ },
+ "43": {
+  "inputs": {
+   "value": ""
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "Text (user_prompt)"
+  }
+ },
+ "44": {
+  "inputs": {
+   "json_string": [
+    "34",
+    0
+   ],
+   "key": "expanded_caption"
+  },
+  "class_type": "JsonExtractString",
+  "_meta": {
+   "title": "Extract Text from JSON"
+  }
+ },
+ "45": {
+  "inputs": {
+   "image": ""
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "Load Image"
+  }
+ },
+ "48": {
+  "inputs": {
+   "resize_type": "scale to multiple",
+   "resize_type.multiple": 32,
+   "scale_method": "area",
+   "input": [
+    "56",
+    0
+   ]
+  },
+  "class_type": "ResizeImageMaskNode",
+  "_meta": {
+   "title": "Resize Image/Mask"
+  }
+ },
+ "50": {
+  "inputs": {
+   "image": [
+    "48",
+    0
+   ]
+  },
+  "class_type": "GetImageSize",
+  "_meta": {
+   "title": "Get Image Size"
+  }
+ },
+ "56": {
+  "inputs": {
+   "resize_type": "scale total pixels",
+   "resize_type.megapixels": 16.0,
+   "scale_method": "area",
+   "input": [
+    "45",
+    0
+   ]
+  },
+  "class_type": "ResizeImageMaskNode",
+  "_meta": {
+   "title": "Resize Image/Mask"
+  }
+ },
+ "61": {
+  "inputs": {
+   "value": true
+  },
+  "class_type": "PrimitiveBoolean",
+  "_meta": {
+   "title": "Boolean (Enable PE?)"
+  }
+ }
+}

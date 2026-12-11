@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install FastVideo (extra fasth3) + build fastvideo-kernel untuk GPU ini.
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/../common.sh"
 has_service video || { log "SERVICES tanpa 'video' — lewati."; exit 0; }
 export PATH="$HOME/.local/bin:$PATH"
 

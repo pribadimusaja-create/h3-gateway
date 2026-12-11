@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Worker image edit: MiniMax-H3-Image via SGLang / vLLM-Omni (OpenAI images API).
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/../common.sh"
 source "$VENV_IMAGE/bin/activate"
 
 export CUDA_VISIBLE_DEVICES="${IMAGE_GPUS:-0}"

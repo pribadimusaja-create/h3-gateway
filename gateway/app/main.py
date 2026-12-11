@@ -1,302 +1,308 @@
 """
-H3 Gateway — satu API publik di depan dua worker GPU:
-  • Video  : FastVideo `fastvideo serve` (FastH3 OmniRef, turunan MiniMax-H3)  → text/ref → video+audio
-  • Image  : SGLang / vLLM-Omni dengan MiniMaxAI/MiniMax-H3-Image              → image edit & text-to-image
+H3 Gateway v2 — API publik di depan ComfyUI (MiniMax H3 / FastH3 / H3-Image).
 
-Endpoint publik (semua butuh header  Authorization: Bearer <GATEWAY_API_KEY>):
-  POST /v1/video/generations            buat job video (async)  → {id, status}
-  GET  /v1/video/generations/{id}       status job
-  GET  /v1/video/generations/{id}/content   unduh MP4
-  GET  /v1/video/generations            daftar job milik key ini
-  POST /v1/images/edits                 edit gambar (multipart, 1-16 gambar)
-  POST /v1/images/generations           text-to-image
-  GET  /v1/files/{name}                 unduh file hasil
-  GET  /health                          status gateway + worker (tanpa auth)
+Semua pekerjaan berbentuk JOB async:
+  POST /v1/video            teks → video + audio (FastH3 8-step)
+  POST /v1/image/edit       1–9 gambar + instruksi → gambar (H3-Image edit)
+  POST /v1/image/generate   teks → gambar (H3-Image)
+  GET  /v1/jobs/{id}        status + URL hasil (URL bertanda tangan, bisa dipakai langsung di <img>/<video>)
+  GET  /v1/jobs             daftar job milik API key ini
+  DELETE /v1/jobs/{id}      batalkan
+  GET  /v1/models           workflow & opsi yang tersedia
+  GET  /health              status gateway + ComfyUI (tanpa auth)
+  GET  /files/{name}        unduh hasil (butuh ?exp=&sig= atau API key)
+  GET  /app                 platform web bawaan (folder platform/)
+Tambahkan ?wait=true pada POST untuk menunggu sampai selesai (maks. 300 dtk).
+Opsional "webhook_url": gateway mem-POST JSON job saat selesai/gagal (header X-H3-Signature = HMAC-SHA256 body).
 """
 import asyncio
 import base64
 import hashlib
+import hmac
+import json
 import logging
 import mimetypes
-import shutil
+import os
+import random
 import time
-import uuid
 from pathlib import Path
 from typing import Literal
 
 import httpx
-from fastapi import (BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile)
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, HttpUrl
 
+from .comfy import ComfyError, comfy, workflows
 from .config import settings
 from .jobs import JobStore
 
 log = logging.getLogger("h3gw")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-app = FastAPI(title="H3 Gateway (FastVideo + MiniMax H3)", version="1.0.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(title="H3 Gateway", version="2.0.0",
+              description="API MiniMax H3 (video+audio) & H3-Image (edit/generate) di atas ComfyUI.")
+app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
+                   allow_methods=["*"], allow_headers=["*"], expose_headers=["*"])
 
 store = JobStore(settings.output_dir)
-video_sem = asyncio.Semaphore(settings.max_concurrent_video)
-image_sem = asyncio.Semaphore(settings.max_concurrent_image)
-
-# H3: 24 fps, durasi 5/10/15 detik untuk OmniRef (124/243/362 frame)
-SECONDS_TO_FRAMES = {5: 124, 10: 243, 15: 362}
-SIZES = {
-    "480p": {"16:9": "848x480", "9:16": "480x848", "1:1": "480x480", "4:3": "640x480", "3:4": "480x640", "21:9": "1120x480"},
-    "768p": {"16:9": "1360x768", "9:16": "768x1360", "1:1": "768x768", "4:3": "1024x768", "3:4": "768x1024", "21:9": "1792x768"},
-}
+FILES = store.files
+VIDEO_MP = {"480p": 0.4, "720p": 0.92, "768p": 0.98}
 
 
-# ------------------------------------------------------------------ auth
-def require_key(authorization: str = Header(default="")) -> str:
+# ---------------------------------------------------------------- auth & util
+def require_key(authorization: str = Header(default=""), x_api_key: str = Header(default="")) -> str:
     if not settings.api_keys:
-        raise HTTPException(500, "GATEWAY_API_KEYS belum diset di .env")
-    key = authorization.removeprefix("Bearer ").strip()
+        raise HTTPException(500, "GATEWAY_API_KEYS belum diset")
+    key = x_api_key or authorization.removeprefix("Bearer ").strip()
     if key not in settings.api_keys:
         raise HTTPException(401, "API key salah atau tidak ada")
-    return hashlib.sha256(key.encode()).hexdigest()[:16]  # owner id (tanpa menyimpan key)
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
-def file_url(request: Request, name: str) -> str:
-    base = settings.public_base_url.rstrip("/") or str(request.base_url).rstrip("/")
-    return f"{base}/v1/files/{name}"
+def sign(name: str, exp: int) -> str:
+    return hmac.new(settings.signing_secret, f"{name}:{exp}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
-async def read_upload(f: UploadFile) -> tuple[bytes, str]:
-    data = await f.read()
-    if len(data) > settings.max_upload_mb * 1024 * 1024:
-        raise HTTPException(413, f"{f.filename} melebihi {settings.max_upload_mb}MB")
-    return data, (f.content_type or mimetypes.guess_type(f.filename or "")[0] or "application/octet-stream")
+def file_url(request: Request | None, name: str) -> str:
+    exp = int(time.time()) + settings.signed_url_ttl_s
+    base = settings.public_base_url.rstrip("/") or (str(request.base_url).rstrip("/") if request else "")
+    return f"{base}/files/{name}?exp={exp}&sig={sign(name, exp)}"
 
 
-def to_data_url(data: bytes, mime: str) -> str:
-    return f"data:{mime};base64,{base64.b64encode(data).decode()}"
-
-
-# ------------------------------------------------------------------ health
-@app.get("/health")
-async def health():
-    out = {"gateway": "ok", "time": int(time.time())}
-    async with httpx.AsyncClient(timeout=3) as c:
-        for name, base in (("video_worker", settings.video_base), ("image_worker", settings.image_base)):
-            try:
-                r = await c.get(f"{base}/health")
-                out[name] = "ok" if r.status_code < 500 else f"http {r.status_code}"
-            except Exception as e:  # worker belum siap / tidak dijalankan
-                out[name] = f"down ({type(e).__name__})"
-    return out
-
-
-# ------------------------------------------------------------------ VIDEO
-class VideoRequest(BaseModel):
-    prompt: str = Field(..., min_length=1, max_length=8000)
-    seconds: Literal[5, 10, 15] = 5
-    resolution: Literal["480p", "768p"] = "480p"
-    aspect_ratio: Literal["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"] = "16:9"
-    seed: int | None = None
-    # Referensi (URL http(s) atau data URL base64). Urutan = <Picture 1>, <Picture 2>, …
-    image_refs: list[str] = Field(default_factory=list, max_length=9)
-    audio_refs: list[str] = Field(default_factory=list, max_length=3)
-    video_refs: list[str] = Field(default_factory=list, max_length=3)
-    extra: dict = Field(default_factory=dict, description="Field tambahan diteruskan apa adanya ke FastVideo")
-
-
-def build_video_payload(req: VideoRequest) -> dict:
-    """Mapping request gateway → body OpenAI-style untuk `fastvideo serve`.
-    Jika versi FastVideo Anda memakai nama field lain, sesuaikan di fungsi ini saja."""
-    size = SIZES[req.resolution][req.aspect_ratio]
-    refs = ([{"type": "image", "url": u} for u in req.image_refs]
-            + [{"type": "video", "url": u} for u in req.video_refs]
-            + [{"type": "audio", "url": u} for u in req.audio_refs])
-    body = {"prompt": req.prompt, "seconds": str(req.seconds), "size": size,
-            "num_frames": SECONDS_TO_FRAMES[req.seconds], "fps": 24}
-    if req.seed is not None:
-        body["seed"] = req.seed
-    if refs:
-        body["references"] = refs
-    body.update(req.extra)
-    return body
-
-
-async def _save_video_from_response(c: httpx.AsyncClient, base: str, path: str, data: dict, dest: Path) -> bool:
-    """Coba ambil video dari berbagai bentuk respons. True jika file tersimpan."""
-    items = data.get("data") or []
-    if items:
-        it = items[0]
-        if it.get("b64_json"):
-            dest.write_bytes(base64.b64decode(it["b64_json"])); return True
-        url = it.get("url", "")
-        if url.startswith("file://"):
-            src = Path(url[7:])
-            if src.exists():
-                shutil.copyfile(src, dest)
-            return dest.exists()
-        if url.startswith("http"):
-            r = await c.get(url); r.raise_for_status(); dest.write_bytes(r.content); return True
-    if data.get("status") == "completed" and data.get("id"):
-        r = await c.get(f"{base}{path}/{data['id']}/content")
-        if r.status_code == 200 and r.content:
-            dest.write_bytes(r.content); return True
-    return False
-
-
-async def run_video_job(jid: str, payload: dict):
-    base, path = settings.video_base, settings.video_upstream_path
-    dest = store.files / f"{jid}.mp4"
-    async with video_sem:
-        store.update(jid, status="running", started_at=int(time.time()))
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(settings.video_timeout_s, connect=10)) as c:
-                r = await c.post(f"{base}{path}", json=payload)
-                if r.status_code >= 400:
-                    raise RuntimeError(f"worker {r.status_code}: {r.text[:500]}")
-                data = r.json()
-                deadline = time.time() + settings.video_timeout_s
-                # Mode async upstream: poll sampai selesai
-                while not await _save_video_from_response(c, base, path, data, dest):
-                    st = data.get("status")
-                    if st in ("failed", "error", "cancelled"):
-                        raise RuntimeError(f"worker gagal: {data.get('error') or data}")
-                    if not data.get("id") or time.time() > deadline:
-                        raise RuntimeError(f"respons worker tidak dikenali / timeout: {str(data)[:300]}")
-                    store.update(jid, progress=data.get("progress", 0), upstream_id=data["id"])
-                    await asyncio.sleep(3)
-                    pr = await c.get(f"{base}{path}/{data['id']}")
-                    pr.raise_for_status(); data = pr.json()
-            store.update(jid, status="completed", progress=100, output={"file": dest.name, "bytes": dest.stat().st_size})
-            log.info("video %s selesai (%d bytes)", jid, dest.stat().st_size)
-        except Exception as e:
-            log.exception("video %s gagal", jid)
-            store.update(jid, status="failed", error=str(e))
-
-
-def public_job(job: dict, request: Request) -> dict:
-    j = {k: v for k, v in job.items() if k not in ("owner", "request")}
-    j["prompt"] = job["request"].get("prompt")
-    if job["status"] == "completed" and job.get("output"):
-        j["url"] = file_url(request, job["output"]["file"])
+def public_job(job: dict, request: Request | None) -> dict:
+    j = {k: v for k, v in job.items() if k not in ("owner", "webhook_url")}
+    for o in j.get("outputs") or []:
+        o["url"] = file_url(request, o["file"])
     return j
 
 
-@app.post("/v1/video/generations", status_code=202)
-async def create_video(req: VideoRequest, bg: BackgroundTasks, request: Request, owner: str = Depends(require_key)):
-    payload = build_video_payload(req)
-    job = store.create("video", {"prompt": req.prompt, "seconds": req.seconds, "size": payload["size"]}, owner)
-    bg.add_task(run_video_job, job["id"], payload)
-    return public_job(job, request)
+async def resolve_aspect(ar: str | None) -> str | None:
+    if not ar:
+        return None
+    opts = await comfy.choices("ResolutionSelector", "aspect_ratio")
+    for o in opts:
+        if o.split(" ")[0] == ar:
+            return o
+    raise HTTPException(400, f"aspect_ratio tidak didukung. Pilihan: {[o.split(' ')[0] for o in opts]}")
 
 
-@app.post("/v1/video/generations/upload", status_code=202)
-async def create_video_multipart(
-    bg: BackgroundTasks, request: Request, owner: str = Depends(require_key),
-    prompt: str = Form(...), seconds: int = Form(5), resolution: str = Form("480p"),
-    aspect_ratio: str = Form("16:9"), seed: int | None = Form(None),
-    images: list[UploadFile] = File(default=[]), audios: list[UploadFile] = File(default=[]),
-):
-    """Versi multipart: upload file referensi langsung (gambar/audio)."""
-    imgs = [to_data_url(*(await read_upload(f))) for f in images]
-    auds = [to_data_url(*(await read_upload(f))) for f in audios]
-    req = VideoRequest(prompt=prompt, seconds=seconds, resolution=resolution, aspect_ratio=aspect_ratio,
-                       seed=seed, image_refs=imgs, audio_refs=auds)
-    return await create_video(req, bg, request, owner)
+async def fetch_image(src: str) -> tuple[bytes, str]:
+    if src.startswith("data:"):
+        if "," not in src:
+            raise HTTPException(400, "data URL tidak valid")
+        head, b64 = src.split(",", 1)
+        return base64.b64decode(b64), "image." + (head.split("/")[1].split(";")[0] if "/" in head else "png")
+    if src.startswith(("http://", "https://")):
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as c:
+            r = await c.get(src)
+            r.raise_for_status()
+            if len(r.content) > settings.max_upload_mb * 2**20:
+                raise HTTPException(413, "gambar terlalu besar")
+            return r.content, os.path.basename(src.split("?")[0]) or "image.png"
+    raise HTTPException(400, "image_urls harus URL http(s) atau data URL base64")
 
 
-@app.get("/v1/video/generations")
-async def list_videos(request: Request, owner: str = Depends(require_key)):
-    return {"data": [public_job(j, request) for j in store.list(owner)]}
-
-
-@app.get("/v1/video/generations/{jid}")
-async def get_video(jid: str, request: Request, owner: str = Depends(require_key)):
+# ---------------------------------------------------------------- job runner
+async def run_job(jid: str, wf_name: str, params: dict, uploads: list[tuple[bytes, str]]):
     job = store.get(jid)
-    if not job or job["owner"] != owner:
-        raise HTTPException(404, "job tidak ditemukan")
-    return public_job(job, request)
+    try:
+        names = [await comfy.upload(d, n) for d, n in uploads]
+        prompt, out_node = workflows.build(wf_name, params, names)
+
+        def progress(state, pos):
+            store.update(jid, status=state, queue_position=pos)
+
+        store.update(jid, status="queued", started_at=int(time.time()))
+        t0 = time.time()
+        files = await comfy.run(prompt, out_node, on_progress=progress, timeout=settings.job_timeout_s)
+        outputs = []
+        for i, f in enumerate(files):
+            data = await comfy.download(f)
+            ext = os.path.splitext(f["filename"])[1] or ".bin"
+            name = f"{jid}_{i}{ext}"
+            (FILES / name).write_bytes(data)
+            outputs.append({"file": name, "mime": mimetypes.guess_type(name)[0] or "application/octet-stream",
+                            "bytes": len(data)})
+        store.update(jid, status="completed", outputs=outputs, duration_s=round(time.time() - t0, 2))
+        log.info("job %s selesai %.1fs", jid, time.time() - t0)
+    except Exception as e:  # noqa: BLE001
+        log.exception("job %s gagal", jid)
+        store.update(jid, status="failed", error=str(e))
+    await send_webhook(jid)
 
 
-@app.get("/v1/video/generations/{jid}/content")
-async def get_video_content(jid: str, owner: str = Depends(require_key)):
+async def send_webhook(jid: str):
     job = store.get(jid)
-    if not job or job["owner"] != owner:
-        raise HTTPException(404, "job tidak ditemukan")
-    if job["status"] != "completed":
-        raise HTTPException(409, f"job belum selesai (status: {job['status']})")
-    return FileResponse(store.files / job["output"]["file"], media_type="video/mp4", filename=f"{jid}.mp4")
+    url = job.get("webhook_url")
+    if not url:
+        return
+    body = json.dumps(public_job(dict(job), None)).encode()
+    sig = hmac.new(settings.signing_secret, body, hashlib.sha256).hexdigest()
+    for attempt in range(3):
+        try:
+            async with httpx.AsyncClient(timeout=15) as c:
+                r = await c.post(url, content=body, headers={"Content-Type": "application/json", "X-H3-Signature": sig})
+            if r.status_code < 400:
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        await asyncio.sleep(2 * (attempt + 1))
 
 
-# ------------------------------------------------------------------ IMAGE
-async def _finish_image(request: Request, data: dict, response_format: str) -> dict:
-    if response_format == "url":
-        for it in data.get("data", []):
-            if it.get("b64_json"):
-                name = f"img_{uuid.uuid4().hex[:20]}.png"
-                (store.files / name).write_bytes(base64.b64decode(it.pop("b64_json")))
-                it["url"] = file_url(request, name)
-    return data
+async def submit(bg: BackgroundTasks, request: Request, owner: str, kind: str, wf: str, params: dict,
+                 uploads: list, public_params: dict, webhook_url: str | None, wait: bool):
+    if wf not in workflows.names():
+        raise HTTPException(503, f"workflow '{wf}' belum terpasang di server")
+    job = store.create(kind, public_params, owner)
+    store.update(job["id"], webhook_url=webhook_url, outputs=[])
+    if wait:
+        await run_job(job["id"], wf, params, uploads)
+        return public_job(store.get(job["id"]), request)
+    bg.add_task(run_job, job["id"], wf, params, uploads)
+    return JSONResponse(public_job(store.get(job["id"]), request), status_code=202)
 
 
-@app.post("/v1/images/edits")
-async def image_edit(
-    request: Request, owner: str = Depends(require_key),
-    prompt: str = Form(..., description="Rujuk gambar dengan <Picture 1>, <Picture 2>, …"),
-    image: list[UploadFile] = File(..., description="1–16 gambar referensi, urutan penting"),
-    size: str = Form("1024x1024"), seed: int | None = Form(None),
-    response_format: Literal["b64_json", "url"] = Form("url"),
-):
-    if not 1 <= len(image) <= 16:
-        raise HTTPException(400, "Jumlah gambar harus 1–16")
-    files = []
-    for f in image:
-        data, mime = await read_upload(f)
-        files.append(("image", (f.filename or "image.png", data, mime)))
-    form = {"prompt": prompt, "size": size, "generator_device": "cpu",
-            "num_inference_steps": "6", "guidance_scale": "1"}  # H3-Image hanya menerima 6 & 1
-    if seed is not None:
-        form["seed"] = str(seed)
-    async with image_sem:
-        async with httpx.AsyncClient(timeout=settings.image_timeout_s) as c:
-            try:
-                r = await c.post(f"{settings.image_base}/v1/images/edits", data=form, files=files)
-            except httpx.HTTPError as e:
-                raise HTTPException(503, f"image worker tidak bisa dihubungi: {e}")
-    if r.status_code >= 400:
-        return JSONResponse(status_code=r.status_code, content={"error": r.text[:1000]})
-    return await _finish_image(request, r.json(), response_format)
+def seed_or_random(seed):
+    return seed if seed is not None else random.randint(0, 2**50)
 
 
-class ImageGenRequest(BaseModel):
-    prompt: str = Field(..., min_length=1, max_length=8000)
-    size: str = "1024x1024"
+# ---------------------------------------------------------------- endpoints
+@app.get("/health")
+async def health():
+    out = {"gateway": "ok", "version": app.version, "workflows": workflows.names()}
+    try:
+        out.update(await comfy.health())
+    except Exception as e:  # noqa: BLE001
+        out["comfyui"] = f"down ({type(e).__name__})"
+    return out
+
+
+@app.get("/v1/models")
+async def models(_: str = Depends(require_key)):
+    try:
+        ars = [o.split(" ")[0] for o in await comfy.choices("ResolutionSelector", "aspect_ratio")]
+    except Exception:  # noqa: BLE001
+        ars = []
+    return {"workflows": workflows.names(), "aspect_ratios": ars, "video_resolutions": list(VIDEO_MP),
+            "video_seconds": {"min": 2, "max": 15}, "image_edit_max_images": 9}
+
+
+class VideoReq(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=12000)
+    seconds: float = Field(5, ge=2, le=15)
+    aspect_ratio: str = "16:9"
+    resolution: Literal["480p", "720p", "768p"] = "480p"
     seed: int | None = None
-    n: int = Field(1, ge=1, le=4)
-    response_format: Literal["b64_json", "url"] = "url"
+    webhook_url: HttpUrl | None = None
 
 
-@app.post("/v1/images/generations")
-async def image_generate(req: ImageGenRequest, request: Request, owner: str = Depends(require_key)):
-    body = {"prompt": req.prompt, "size": req.size, "n": req.n, "generator_device": "cpu",
-            "response_format": "b64_json"}
-    if req.seed is not None:
-        body["seed"] = req.seed
-    async with image_sem:
-        async with httpx.AsyncClient(timeout=settings.image_timeout_s) as c:
-            try:
-                r = await c.post(f"{settings.image_base}/v1/images/generations", json=body)
-            except httpx.HTTPError as e:
-                raise HTTPException(503, f"image worker tidak bisa dihubungi: {e}")
-    if r.status_code >= 400:
-        return JSONResponse(status_code=r.status_code, content={"error": r.text[:1000]})
-    return await _finish_image(request, r.json(), req.response_format)
+@app.post("/v1/video", status_code=202)
+async def create_video(req: VideoReq, bg: BackgroundTasks, request: Request, wait: bool = False,
+                       owner: str = Depends(require_key)):
+    seed = seed_or_random(req.seed)
+    params = {"prompt": req.prompt, "seconds": float(req.seconds), "seed": seed,
+              "aspect_ratio": await resolve_aspect(req.aspect_ratio), "megapixels": VIDEO_MP[req.resolution]}
+    pub = req.model_dump(exclude={"webhook_url"}) | {"seed": seed}
+    return await submit(bg, request, owner, "video", "fasth3_t2v", params, [], pub,
+                        str(req.webhook_url) if req.webhook_url else None, wait)
 
 
-# ------------------------------------------------------------------ files
-@app.get("/v1/files/{name}")
-async def get_file(name: str, _: str = Depends(require_key)):
-    p = (store.files / name).resolve()
-    if p.parent != store.files.resolve() or not p.exists():
+class ImageReq(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=12000)
+    aspect_ratio: str = "1:1"
+    megapixels: float = Field(4.0, ge=0.25, le=16)
+    seed: int | None = None
+    prompt_expansion: bool | None = None
+    webhook_url: HttpUrl | None = None
+
+
+@app.post("/v1/image/generate", status_code=202)
+async def create_image(req: ImageReq, bg: BackgroundTasks, request: Request, wait: bool = False,
+                       owner: str = Depends(require_key)):
+    seed = seed_or_random(req.seed)
+    pe = settings.default_prompt_expansion if req.prompt_expansion is None else req.prompt_expansion
+    params = {"prompt": req.prompt, "seed": seed, "aspect_ratio": await resolve_aspect(req.aspect_ratio),
+              "megapixels": req.megapixels, "prompt_expansion": pe}
+    pub = req.model_dump(exclude={"webhook_url"}) | {"seed": seed, "prompt_expansion": pe}
+    return await submit(bg, request, owner, "image", "h3_image_t2i", params, [], pub,
+                        str(req.webhook_url) if req.webhook_url else None, wait)
+
+
+@app.post("/v1/image/edit", status_code=202)
+async def edit_image(
+    bg: BackgroundTasks, request: Request, wait: bool = False, owner: str = Depends(require_key),
+    prompt: str = Form(..., description="Rujuk gambar dengan <Picture 1>, <Picture 2>, …"),
+    images: list[UploadFile] = File(default=[], description="1–9 file gambar (urutan = <Picture N>)"),
+    image_urls: str = Form("", description="Alternatif: URL/data-URL gambar, JSON array atau satu per baris"),
+    megapixels: float = Form(4.0), seed: int | None = Form(None),
+    prompt_expansion: bool | None = Form(None), webhook_url: str | None = Form(None),
+):
+    uploads = []
+    for f in images:
+        data = await f.read()
+        if len(data) > settings.max_upload_mb * 2**20:
+            raise HTTPException(413, f"{f.filename} > {settings.max_upload_mb}MB")
+        uploads.append((data, f.filename or "image.png"))
+    if image_urls.strip():
+        srcs = json.loads(image_urls) if image_urls.strip().startswith("[") else image_urls.split()
+        uploads += [await fetch_image(s) for s in srcs]
+    if not 1 <= len(uploads) <= 9:
+        raise HTTPException(400, "kirim 1–9 gambar (images atau image_urls)")
+    if not 0.25 <= megapixels <= 16:
+        raise HTTPException(400, "megapixels 0.25–16")
+    seed = seed_or_random(seed)
+    pe = settings.default_prompt_expansion if prompt_expansion is None else prompt_expansion
+    params = {"prompt": prompt, "seed": seed, "megapixels": megapixels, "prompt_expansion": pe}
+    pub = {"prompt": prompt, "images": len(uploads), "megapixels": megapixels, "seed": seed, "prompt_expansion": pe}
+    return await submit(bg, request, owner, "image_edit", "h3_image_edit", params, uploads, pub, webhook_url, wait)
+
+
+@app.get("/v1/jobs")
+async def list_jobs(request: Request, limit: int = Query(50, le=500), owner: str = Depends(require_key)):
+    return {"data": [public_job(j, request) for j in store.list(owner, limit)]}
+
+
+@app.get("/v1/jobs/{jid}")
+async def get_job(jid: str, request: Request, owner: str = Depends(require_key)):
+    job = store.get(jid)
+    if not job or job["owner"] != owner:
+        raise HTTPException(404, "job tidak ditemukan")
+    return public_job(job, request)
+
+
+@app.delete("/v1/jobs/{jid}")
+async def cancel_job(jid: str, owner: str = Depends(require_key)):
+    job = store.get(jid)
+    if not job or job["owner"] != owner:
+        raise HTTPException(404, "job tidak ditemukan")
+    if job["status"] in ("completed", "failed", "cancelled"):
+        return {"id": jid, "status": job["status"]}
+    async with httpx.AsyncClient(timeout=10) as c:
+        await c.post(f"{settings.comfy_url}/interrupt")
+    store.update(jid, status="cancelled")
+    return {"id": jid, "status": "cancelled"}
+
+
+@app.get("/files/{name}")
+async def get_file(name: str, exp: int = 0, sig: str = "", authorization: str = Header(default=""),
+                   x_api_key: str = Header(default="")):
+    ok_sig = exp > time.time() and hmac.compare_digest(sig, sign(name, exp))
+    if not ok_sig:
+        require_key(authorization, x_api_key)
+    p = (FILES / name).resolve()
+    if p.parent != FILES.resolve() or not p.exists():
         raise HTTPException(404, "file tidak ditemukan")
-    return FileResponse(p)
+    return FileResponse(p, headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------------------------------------------------------------- platform web bawaan
+_PLATFORM = Path(__file__).resolve().parents[2] / "platform"
+if _PLATFORM.exists():
+    app.mount("/app", StaticFiles(directory=_PLATFORM, html=True), name="app")
+
+    @app.get("/", include_in_schema=False)
+    async def root():
+        return RedirectResponse("/app/")

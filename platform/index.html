@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H3 Studio — Video & Image Edit</title>
+<style>
+  :root { --bg:#0d0f14; --panel:#151922; --line:#252b38; --text:#e7eaf0; --mute:#8b93a7; --acc:#5b8cff; --ok:#2fbf71; --bad:#ef5b5b; --warn:#f2b441; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:14px 24px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  header h1 { font-size:17px; margin:0; letter-spacing:.3px; } header h1 b { color:var(--acc); }
+  #status { margin-left:auto; font-size:13px; color:var(--mute); display:flex; align-items:center; gap:8px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--mute); } .dot.ok{background:var(--ok)} .dot.bad{background:var(--bad)}
+  main { display:grid; grid-template-columns:minmax(320px,420px) 1fr; gap:20px; padding:20px 24px; max-width:1400px; margin:0 auto; }
+  @media (max-width:900px){ main{ grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; } .tabs button { flex:1; }
+  button, .btn { background:#1e2431; color:var(--text); border:1px solid var(--line); border-radius:9px; padding:9px 12px; cursor:pointer; font:inherit; }
+  button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button.primary { width:100%; background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; padding:12px; margin-top:6px; }
+  button:disabled { opacity:.5; cursor:wait; }
+  label { display:block; font-size:12.5px; color:var(--mute); margin:12px 0 5px; }
+  textarea, input, select { width:100%; background:#0f1219; color:var(--text); border:1px solid var(--line); border-radius:9px; padding:9px 10px; font:inherit; }
+  textarea { min-height:110px; resize:vertical; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .hint { font-size:12px; color:var(--mute); margin-top:6px; }
+  .drop { border:1.5px dashed var(--line); border-radius:10px; padding:14px; text-align:center; color:var(--mute); cursor:pointer; }
+  .drop.over { border-color:var(--acc); color:var(--text); }
+  .thumbs { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .thumbs figure { margin:0; position:relative; } .thumbs img { width:72px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+  .thumbs figcaption { position:absolute; left:4px; top:4px; background:#000a; font-size:10.5px; padding:1px 5px; border-radius:5px; }
+  .thumbs .x { position:absolute; right:-6px; top:-6px; width:20px; height:20px; padding:0; border-radius:50%; font-size:12px; }
+  .check { display:flex; align-items:center; gap:8px; margin-top:12px; font-size:13.5px; } .check input { width:auto; }
+  #jobs { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
+  .job { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .media { aspect-ratio:16/10; background:#0a0c10; display:grid; place-items:center; }
+  .media img, .media video { width:100%; height:100%; object-fit:contain; }
+  .meta { padding:10px 12px; font-size:13px; } .meta p { margin:4px 0 0; color:var(--mute); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .chip { font-size:11.5px; padding:2px 8px; border-radius:20px; background:#252b38; }
+  .chip.completed{background:#173b28;color:#7be0a6} .chip.failed,.chip.cancelled{background:#3d1b1b;color:#ff9a9a} .chip.running,.chip.queued,.chip.pending{background:#3a3014;color:#ffd27a}
+  .actions { display:flex; gap:6px; padding:0 12px 12px; } .actions a, .actions button { font-size:12.5px; padding:6px 10px; text-decoration:none; color:var(--text); }
+  .spin { width:28px; height:28px; border:3px solid #333a4a; border-top-color:var(--acc); border-radius:50%; animation:s 1s linear infinite; } @keyframes s{to{transform:rotate(360deg)}}
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:14px; width:min(520px,92vw); }
+  dialog::backdrop { background:#0009; }
+  .empty { color:var(--mute); text-align:center; padding:60px 0; grid-column:1/-1; }
+  .err { color:var(--bad); font-size:12.5px; margin-top:8px; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>H3</b> Studio</h1>
+  <div id="status"><span class="dot" id="dot"></span><span id="stxt">menghubungkan…</span></div>
+  <button id="btnSettings">⚙ Pengaturan</button>
+</header>
+
+<main>
+  <section class="card">
+    <div class="tabs">
+      <button data-tab="video" class="on">🎬 Video</button>
+      <button data-tab="edit">🖌 Edit Gambar</button>
+      <button data-tab="image">🖼 Buat Gambar</button>
+    </div>
+
+    <form id="f-video" data-kind="video">
+      <label>Prompt (boleh bahasa Indonesia/Inggris, jelaskan adegan, gerakan kamera & suara)</label>
+      <textarea name="prompt" required placeholder="Kucing oranye melompat ke sofa di ruang tamu yang hangat, kamera mengikuti pelan, terdengar dengkuran lembut."></textarea>
+      <div class="row">
+        <div><label>Durasi (detik)</label><input name="seconds" type="number" min="2" max="15" step="1" value="5"></div>
+        <div><label>Rasio</label><select name="aspect_ratio" class="ar"></select></div>
+      </div>
+      <div class="row">
+        <div><label>Resolusi</label><select name="resolution"><option>480p</option><option>720p</option><option selected>768p</option></select></div>
+        <div><label>Seed (opsional)</label><input name="seed" type="number" placeholder="acak"></div>
+      </div>
+      <button class="primary" type="submit">Buat Video</button>
+      <div class="hint">FastH3 8-step · video + audio stereo · ±30 dtk / 5 dtk video</div>
+    </form>
+
+    <form id="f-edit" data-kind="edit" hidden>
+      <label>Gambar referensi (1–9, urutan = &lt;Picture 1&gt;, &lt;Picture 2&gt;, …)</label>
+      <div class="drop" id="drop">Klik / seret gambar ke sini</div>
+      <input type="file" id="files" accept="image/*" multiple hidden>
+      <div class="thumbs" id="thumbs"></div>
+      <label>Instruksi edit</label>
+      <textarea name="prompt" required placeholder="Ubah latar <Picture 1> menjadi pantai saat senja. Pertahankan wajah, pose, dan pakaian."></textarea>
+      <div class="row">
+        <div><label>Resolusi (megapiksel)</label><select name="megapixels"><option value="1">1 MP (cepat)</option><option value="4" selected>4 MP</option><option value="8">8 MP</option><option value="16">16 MP (maks)</option></select></div>
+        <div><label>Seed (opsional)</label><input name="seed" type="number" placeholder="acak"></div>
+      </div>
+      <label class="check"><input type="checkbox" name="prompt_expansion" checked> Prompt expander (lebih akurat, +10–20 dtk)</label>
+      <button class="primary" type="submit">Edit Gambar</button>
+    </form>
+
+    <form id="f-image" data-kind="image" hidden>
+      <label>Prompt</label>
+      <textarea name="prompt" required placeholder="Poster kopi susu gula aren di meja kayu, cahaya pagi, teks 'KOPI PAGI' besar di atas."></textarea>
+      <div class="row">
+        <div><label>Rasio</label><select name="aspect_ratio" class="ar"></select></div>
+        <div><label>Resolusi</label><select name="megapixels"><option value="1">1 MP (cepat)</option><option value="4" selected>4 MP</option><option value="8">8 MP</option><option value="16">16 MP (maks)</option></select></div>
+      </div>
+      <label>Seed (opsional)</label><input name="seed" type="number" placeholder="acak">
+      <label class="check"><input type="checkbox" name="prompt_expansion" checked> Prompt expander</label>
+      <button class="primary" type="submit">Buat Gambar</button>
+    </form>
+    <div class="err" id="err"></div>
+  </section>
+
+  <section>
+    <div style="display:flex;align-items:center;margin-bottom:12px"><h2 style="font-size:15px;margin:0">Hasil</h2>
+      <button id="btnRefresh" style="margin-left:auto">↻ Muat riwayat</button></div>
+    <div id="jobs"><div class="empty">Belum ada pekerjaan.</div></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <h3 style="margin-top:0">Pengaturan koneksi</h3>
+  <label>URL API (gateway atau proxy Anda)</label>
+  <input id="cfgUrl" placeholder="https://web-anda.com/api/h3">
+  <label>API key (kosongkan bila memakai proxy server-side)</label>
+  <input id="cfgKey" type="password" placeholder="opsional">
+  <div class="hint">Disimpan di browser ini saja. Untuk web publik, pakai proxy (integrations/php atau node) agar API key tidak terlihat pengunjung.</div>
+  <div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">
+    <button id="cfgCancel">Batal</button><button class="on" id="cfgSave">Simpan</button>
+  </div>
+</dialog>
+
+<script src="config.js" onerror="this.remove()"></script>
+<script type="module">
+import { H3Client } from "./h3-client.js";
+
+const $ = s => document.querySelector(s);
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const defaultUrl = window.H3_API_URL || (location.pathname.startsWith("/app") ? location.origin : "");
+let cfg = { url: store.get("h3.url") || defaultUrl, key: store.get("h3.key") || window.H3_API_KEY || "" };
+let api, files = [];
+const jobs = new Map();
+
+function connect() {
+  if (!cfg.url) { $("#stxt").textContent = "atur URL API dulu"; $("#dlg").showModal(); return; }
+  api = new H3Client({ baseUrl: cfg.url, apiKey: cfg.key });
+  api.health().then(h => {
+    const ok = h.gateway === "ok" && !String(h.comfyui || "").startsWith("down");
+    $("#dot").className = "dot " + (ok ? "ok" : "bad");
+    $("#stxt").textContent = ok ? `${h.gpu || "GPU"} · antrean ${h.queue_running + h.queue_pending}` : "ComfyUI belum siap";
+  }).catch(() => { $("#dot").className = "dot bad"; $("#stxt").textContent = "gateway tidak terjangkau"; });
+  api.models().then(m => {
+    document.querySelectorAll("select.ar").forEach((sel, i) => {
+      sel.innerHTML = m.aspect_ratios.map(a => `<option ${a === (i === 0 ? "16:9" : "1:1") ? "selected" : ""}>${a}</option>`).join("");
+    });
+  }).catch(() => document.querySelectorAll("select.ar").forEach(s =>
+    s.innerHTML = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].map(a => `<option>${a}</option>`).join("")));
+}
+
+// --- tabs
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("form").forEach(f => f.hidden = f.id !== "f-" + b.dataset.tab);
+  $("#err").textContent = "";
+});
+
+// --- upload gambar
+const drop = $("#drop");
+drop.onclick = () => $("#files").click();
+$("#files").onchange = e => addFiles(e.target.files);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); addFiles(e.dataTransfer.files); };
+function addFiles(list) { files = [...files, ...[...list].filter(f => f.type.startsWith("image/"))].slice(0, 9); renderThumbs(); }
+function renderThumbs() {
+  $("#thumbs").innerHTML = files.map((f, i) =>
+    `<figure><img src="${URL.createObjectURL(f)}"><figcaption>Picture ${i + 1}</figcaption><button type="button" class="x" data-i="${i}">×</button></figure>`).join("");
+  $("#thumbs").querySelectorAll(".x").forEach(b => b.onclick = () => { files.splice(+b.dataset.i, 1); renderThumbs(); });
+}
+
+// --- submit
+document.querySelectorAll("form").forEach(form => form.onsubmit = async e => {
+  e.preventDefault();
+  $("#err").textContent = "";
+  const fd = new FormData(form), btn = form.querySelector("button[type=submit]");
+  const num = k => fd.get(k) ? Number(fd.get(k)) : undefined;
+  btn.disabled = true;
+  try {
+    let job;
+    if (form.dataset.kind === "video") {
+      job = await api.video({ prompt: fd.get("prompt"), seconds: num("seconds"), aspect_ratio: fd.get("aspect_ratio"),
+                              resolution: fd.get("resolution"), seed: num("seed") });
+    } else if (form.dataset.kind === "edit") {
+      if (!files.length) throw new Error("Tambahkan minimal 1 gambar.");
+      job = await api.imageEdit({ prompt: fd.get("prompt"), images: files, megapixels: num("megapixels"), seed: num("seed"),
+                                  prompt_expansion: fd.get("prompt_expansion") === "on" });
+    } else {
+      job = await api.imageGenerate({ prompt: fd.get("prompt"), aspect_ratio: fd.get("aspect_ratio"), megapixels: num("megapixels"),
+                                      seed: num("seed"), prompt_expansion: fd.get("prompt_expansion") === "on" });
+    }
+    track(job);
+  } catch (err) { $("#err").textContent = err.message + (err.body ? "\n" + JSON.stringify(err.body.detail || "", null, 1) : ""); }
+  finally { btn.disabled = false; }
+});
+
+// --- tampilan job
+function track(job) {
+  jobs.set(job.id, { ...job, _t0: Date.now() });
+  render();
+  if (!["completed", "failed", "cancelled"].includes(job.status))
+    api.wait(job.id, { onUpdate: j => { jobs.set(j.id, { ...jobs.get(j.id), ...j }); render(); } })
+       .catch(err => { const j = err.body || {}; jobs.set(job.id, { ...jobs.get(job.id), ...j, status: j.status || "failed", error: err.message }); render(); });
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function render() {
+  const list = [...jobs.values()].sort((a, b) => b.created_at - a.created_at);
+  if (!list.length) { $("#jobs").innerHTML = '<div class="empty">Belum ada pekerjaan.</div>'; return; }
+  $("#jobs").innerHTML = list.map(j => {
+    const o = (j.outputs || [])[0];
+    const media = o ? (o.mime?.startsWith("video") ? `<video src="${o.url}" controls playsinline loop></video>` : `<img src="${o.url}" loading="lazy">`)
+                    : j.status === "failed" || j.status === "cancelled" ? `<span style="color:var(--bad)">✕</span>` : `<div class="spin"></div>`;
+    const secs = j.duration_s ? `${j.duration_s}s` : j._t0 ? `${Math.round((Date.now() - j._t0) / 1000)}s…` : "";
+    const label = { video: "Video", image_edit: "Edit", image: "Gambar" }[j.type] || j.type;
+    return `<article class="job"><div class="media">${media}</div>
+      <div class="meta"><span class="chip ${j.status}">${j.status}${j.queue_position != null ? " #" + (j.queue_position + 1) : ""}</span>
+        <b style="margin-left:6px">${label}</b> <span style="color:var(--mute);float:right">${secs}</span>
+        <p>${esc(j.params?.prompt)}</p>${j.error ? `<div class="err">${esc(j.error)}</div>` : ""}</div>
+      <div class="actions">${o ? `<a class="btn" href="${o.url}" target="_blank" download>⬇ Unduh</a>` : ""}
+        ${["pending", "queued", "running"].includes(j.status) ? `<button data-cancel="${j.id}">Batalkan</button>` : ""}
+        ${j.params?.seed != null ? `<span class="hint" style="margin:6px 0 0 auto">seed ${j.params.seed}</span>` : ""}</div></article>`;
+  }).join("");
+  document.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => api.cancel(b.dataset.cancel).then(r => { jobs.set(r.id, { ...jobs.get(r.id), status: r.status }); render(); }));
+}
+setInterval(() => { if ([...jobs.values()].some(j => !j.duration_s && !["failed", "cancelled", "completed"].includes(j.status))) render(); }, 1000);
+$("#btnRefresh").onclick = () => api.jobs(30).then(r => r.data.forEach(track)).catch(e => $("#err").textContent = e.message);
+
+// --- pengaturan
+$("#btnSettings").onclick = () => { $("#cfgUrl").value = cfg.url; $("#cfgKey").value = cfg.key; $("#dlg").showModal(); };
+$("#cfgCancel").onclick = () => $("#dlg").close();
+$("#cfgSave").onclick = () => {
+  cfg = { url: $("#cfgUrl").value.trim().replace(/\/+$/, ""), key: $("#cfgKey").value.trim() };
+  store.set("h3.url", cfg.url); store.set("h3.key", cfg.key); $("#dlg").close(); connect();
+};
+connect();
+</script>
+</body>
+</html>

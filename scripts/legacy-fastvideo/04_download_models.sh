@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download semua model yang dibutuhkan sesuai SERVICES dan VIDEO_PROFILE.
 # Bisa diulang: hf download melanjutkan file yang belum selesai.
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/../common.sh"
 export PATH="$HOME/.local/bin:$PATH"
 
 [[ -n "${HF_TOKEN:-}" && "$HF_TOKEN" != hf_xxx* ]] || die "Isi HF_TOKEN di .env dulu."

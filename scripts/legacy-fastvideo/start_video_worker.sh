@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Worker video: FastVideo `fastvideo serve` (FastH3 OmniRef) di port VIDEO_WORKER_PORT.
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/../common.sh"
 source "$VENV_VIDEO/bin/activate"
 cd "$FASTVIDEO_DIR"
 

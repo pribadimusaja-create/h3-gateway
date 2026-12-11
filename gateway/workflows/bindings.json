@@ -1,0 +1,129 @@
+{
+ "_doc": "Peta parameter gateway -> [node_id, input] di workflow API. Ditambah 'output' = node penyimpan hasil.",
+ "fasth3_t2v": {
+  "kind": "video",
+  "output": "92",
+  "params": {
+   "prompt": [
+    [
+     "105:104",
+     "prompt"
+    ]
+   ],
+   "seed": [
+    [
+     "105:15",
+     "noise_seed"
+    ]
+   ],
+   "seconds": [
+    [
+     "105:111",
+     "value"
+    ]
+   ],
+   "aspect_ratio": [
+    [
+     "143",
+     "aspect_ratio"
+    ]
+   ],
+   "megapixels": [
+    [
+     "143",
+     "megapixels"
+    ]
+   ]
+  }
+ },
+ "h3_image_edit": {
+  "kind": "image",
+  "output": "9",
+  "params": {
+   "prompt": [
+    [
+     "43",
+     "value"
+    ]
+   ],
+   "seed": [
+    [
+     "38",
+     "seed"
+    ]
+   ],
+   "image_1": [
+    [
+     "45",
+     "image"
+    ]
+   ],
+   "prompt_expansion": [
+    [
+     "61",
+     "value"
+    ]
+   ],
+   "megapixels": [
+    [
+     "56",
+     "resize_type.megapixels"
+    ]
+   ]
+  },
+  "extra_images": {
+   "max": 9,
+   "load": "45",
+   "chain": [
+    "56",
+    "48"
+   ],
+   "targets": [
+    [
+     "32",
+     "images.image_{i}"
+    ],
+    [
+     "34",
+     "images.image{i}"
+    ]
+   ]
+  }
+ },
+ "h3_image_t2i": {
+  "kind": "image",
+  "output": "9",
+  "params": {
+   "prompt": [
+    [
+     "23:24",
+     "value"
+    ]
+   ],
+   "seed": [
+    [
+     "23:7",
+     "seed"
+    ]
+   ],
+   "prompt_expansion": [
+    [
+     "23:22",
+     "switch"
+    ]
+   ],
+   "aspect_ratio": [
+    [
+     "14",
+     "aspect_ratio"
+    ]
+   ],
+   "megapixels": [
+    [
+     "14",
+     "megapixels"
+    ]
+   ]
+  }
+ }
+}

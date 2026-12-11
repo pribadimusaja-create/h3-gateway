@@ -1,36 +1,38 @@
+import os
+import secrets
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
 
-    gateway_api_keys: str = ""
+    # --- akses ---
+    gateway_api_keys: str = ""             # dipisah koma
+    cors_origins: str = "*"                # mis. https://web-anda.com,https://admin.web-anda.com
+    public_base_url: str = ""              # URL publik gateway (mis. https://api.domain.com); kosong = dari request
+    url_signing_secret: str = ""           # untuk URL hasil bertanda tangan; kosong = acak per start
+    signed_url_ttl_s: int = 24 * 3600
+
+    # --- ComfyUI ---
+    comfy_url: str = "http://127.0.0.1:8188"
+    workflows_dir: str = os.path.join(os.path.dirname(__file__), "..", "workflows")
+    default_prompt_expansion: bool = True  # prompt expander H3-Image (lebih bagus, +10-20 dtk)
+    job_timeout_s: int = 1800
+
+    # --- penyimpanan ---
     output_dir: str = "/workspace/outputs"
-    public_base_url: str = ""  # mis. https://IP:PORT (opsional, untuk URL hasil absolut)
-
-    video_worker_url: str = ""
-    video_worker_port: int = 8100
-    video_upstream_path: str = "/v1/videos"
-    image_worker_url: str = ""
-    image_worker_port: int = 8200
-
-    max_concurrent_video: int = 1
-    max_concurrent_image: int = 1
-    video_timeout_s: int = 3600
-    image_timeout_s: int = 900
-    max_upload_mb: int = 50
+    max_upload_mb: int = 30
+    max_job_history: int = 2000
 
     @property
     def api_keys(self) -> set[str]:
         return {k.strip() for k in self.gateway_api_keys.split(",") if k.strip()}
 
     @property
-    def video_base(self) -> str:
-        return self.video_worker_url or f"http://127.0.0.1:{self.video_worker_port}"
-
-    @property
-    def image_base(self) -> str:
-        return self.image_worker_url or f"http://127.0.0.1:{self.image_worker_port}"
+    def signing_secret(self) -> bytes:
+        return (self.url_signing_secret or _RUNTIME_SECRET).encode()
 
 
+_RUNTIME_SECRET = secrets.token_hex(32)
 settings = Settings()
