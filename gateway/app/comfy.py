@@ -98,9 +98,9 @@ class ComfyClient:
                 "vram_free_gb": round(dev.get("vram_free", 0) / 2**30, 1),
                 "queue_running": len(q.get("queue_running", [])), "queue_pending": len(q.get("queue_pending", []))}
 
-    async def choices(self, node_class: str, inp: str) -> list[str]:
+    async def choices(self, node_class: str, inp: str, refresh: bool = False) -> list[str]:
         key = f"{node_class}.{inp}"
-        if key not in self._choices:
+        if refresh or key not in self._choices:
             async with httpx.AsyncClient(timeout=10) as c:
                 info = (await c.get(f"{self.base}/object_info/{node_class}")).json()[node_class]["input"]
             spec = {**info.get("required", {}), **info.get("optional", {})}.get(inp, [[]])

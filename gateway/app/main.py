@@ -216,8 +216,17 @@ async def models(_: str = Depends(require_key)):
         ars = [o.split(" ")[0] for o in await comfy.choices("ResolutionSelector", "aspect_ratio")]
     except Exception:  # noqa: BLE001
         ars = []
-    return {"workflows": workflows.names(), "aspect_ratios": ars, "video_resolutions": list(VIDEO_MP),
-            "video_seconds": {"min": 2, "max": 15}, "image_edit_max_images": 9}
+    video_models = [m for m, (wf, _) in VIDEO_MODELS.items() if wf in workflows.names()]
+    return {"workflows": workflows.names(), "video_models": video_models, "aspect_ratios": ars,
+            "video_resolutions": list(VIDEO_MP), "video_seconds": {"min": 2, "max": 15}, "image_edit_max_images": 9}
+
+
+# model video -> (workflow, file UNET yang harus ada di ComfyUI)
+VIDEO_MODELS = {
+    "fasth3": ("fasth3_t2v", None),                                   # FastH3 8-step (default, tercepat)
+    "sulphur3": ("sulphur3_t2v", "sulphur3/s3.safetensors"),          # Sulphur-3, 20 langkah
+    "sulphur3_turbo": ("sulphur3_turbo_t2v", "sulphur3/s3.safetensors"),  # Sulphur-3 + Lightning LoRA, 6 langkah
+}
 
 
 class VideoReq(BaseModel):
@@ -225,6 +234,7 @@ class VideoReq(BaseModel):
     seconds: float = Field(5, ge=2, le=15)
     aspect_ratio: str = "16:9"
     resolution: Literal["480p", "720p", "768p"] = "480p"
+    model: Literal["fasth3", "sulphur3", "sulphur3_turbo"] = "fasth3"
     seed: int | None = None
     webhook_url: HttpUrl | None = None
 
@@ -232,11 +242,21 @@ class VideoReq(BaseModel):
 @app.post("/v1/video", status_code=202)
 async def create_video(req: VideoReq, bg: BackgroundTasks, request: Request, wait: bool = False,
                        owner: str = Depends(require_key)):
+    wf, unet = VIDEO_MODELS[req.model]
+    if unet:
+        try:
+            available = await comfy.choices("UNETLoader", "unet_name")
+            if unet not in available:  # model mungkin baru diunduh: baca ulang daftar dari ComfyUI
+                available = await comfy.choices("UNETLoader", "unet_name", refresh=True)
+        except Exception:  # noqa: BLE001
+            available = [unet]  # ComfyUI belum siap: biarkan job yang melaporkan error
+        if unet not in available:
+            raise HTTPException(503, f"model '{req.model}' belum diunduh di server ({unet})")
     seed = seed_or_random(req.seed)
     params = {"prompt": req.prompt, "seconds": float(req.seconds), "seed": seed,
               "aspect_ratio": await resolve_aspect(req.aspect_ratio), "megapixels": VIDEO_MP[req.resolution]}
     pub = req.model_dump(exclude={"webhook_url"}) | {"seed": seed}
-    return await submit(bg, request, owner, "video", "fasth3_t2v", params, [], pub,
+    return await submit(bg, request, owner, "video", wf, params, [], pub,
                         str(req.webhook_url) if req.webhook_url else None, wait)
 
 

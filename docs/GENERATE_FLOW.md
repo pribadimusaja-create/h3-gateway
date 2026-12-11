@@ -56,6 +56,7 @@ Tambahkan `webhook_url` bila ingin diberi tahu otomatis saat selesai.
 | `seconds` | angka 2–15 | 5 | durasi video |
 | `aspect_ratio` | string | `16:9` | daftar lengkap dari `GET /v1/models` |
 | `resolution` | `480p` / `720p` / `768p` | `480p` | 768p = kualitas tertinggi |
+| `model` | `fasth3` / `sulphur3_turbo` / `sulphur3` | `fasth3` | `fasth3` tercepat; `sulphur3_turbo` dan `sulphur3` memakai model Sulphur-3 (lebih lama; lihat API.md) |
 | `seed` | int | acak | sama seed + sama prompt = hasil mirip |
 | `webhook_url` | URL | – | opsional |
 

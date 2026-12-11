@@ -71,4 +71,12 @@ if has_service image; then
     "text_encoders/$H3_TE" \
     text_encoders/qwen3.5_9b_w4a8_gptq.safetensors
 fi
+if has_service video && [[ "${SULPHUR3:-0}" == 1 ]]; then
+  log "↓ Sulphur-3 (fine-tune H3, ±45 GB) — dipakai oleh model video 'sulphur3' / 'sulphur3_turbo'"
+  M_ROOT="$M"
+  M="$M_ROOT/diffusion_models/sulphur3"; mkdir -p "$M"; dl SulphurAI/Sulphur-3 s3.safetensors
+  M="$M_ROOT/h3_correctors";            mkdir -p "$M"; dl SulphurAI/Sulphur-3 s3_corrector.safetensors
+  M="$M_ROOT"
+  # Sulphur-3 turbo memakai Lightning LoRA dari blok H3 video di atas
+fi
 log "Model terpasang:"; du -sh "$M"/{diffusion_models,text_encoders,vae,loras} 2>/dev/null

@@ -125,5 +125,77 @@
     ]
    ]
   }
+ },
+ "sulphur3_t2v": {
+  "kind": "video",
+  "output": "92",
+  "params": {
+   "prompt": [
+    [
+     "105:104",
+     "prompt"
+    ]
+   ],
+   "seed": [
+    [
+     "105:15",
+     "noise_seed"
+    ]
+   ],
+   "seconds": [
+    [
+     "105:111",
+     "value"
+    ]
+   ],
+   "aspect_ratio": [
+    [
+     "143",
+     "aspect_ratio"
+    ]
+   ],
+   "megapixels": [
+    [
+     "143",
+     "megapixels"
+    ]
+   ]
+  }
+ },
+ "sulphur3_turbo_t2v": {
+  "kind": "video",
+  "output": "92",
+  "params": {
+   "prompt": [
+    [
+     "105:104",
+     "prompt"
+    ]
+   ],
+   "seed": [
+    [
+     "105:15",
+     "noise_seed"
+    ]
+   ],
+   "seconds": [
+    [
+     "105:111",
+     "value"
+    ]
+   ],
+   "aspect_ratio": [
+    [
+     "143",
+     "aspect_ratio"
+    ]
+   ],
+   "megapixels": [
+    [
+     "143",
+     "megapixels"
+    ]
+   ]
+  }
  }
 }

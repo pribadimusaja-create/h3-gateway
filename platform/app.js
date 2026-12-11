@@ -50,7 +50,7 @@ const AR_NAMES = { "16:9": "16:9 lanskap", "9:16": "9:16 potret", "1:1": "1:1 pe
 window.studio = () => ({
   mode: "video",
   copy: COPY,
-  form: { prompt: "", seconds: 5, resolution: "768p", aspect_ratio: "16:9", megapixels: 4, seed: "", prompt_expansion: true },
+  form: { prompt: "", model: "fasth3", seconds: 5, resolution: "768p", aspect_ratio: "16:9", megapixels: 4, seed: "", prompt_expansion: true },
   refs: [], dragOver: false, busy: false, error: "", toast: "",
   jobs: [], aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
   health: { ok: false, checked: false, text: "Menghubungkan" },
@@ -97,7 +97,7 @@ window.studio = () => ({
     try {
       let job;
       if (this.mode === "video") {
-        job = await this.api.video({ prompt: f.prompt, seconds: f.seconds, resolution: f.resolution, aspect_ratio: f.aspect_ratio, seed });
+        job = await this.api.video({ prompt: f.prompt, model: f.model || "fasth3", seconds: f.seconds, resolution: f.resolution, aspect_ratio: f.aspect_ratio, seed });
       } else if (this.mode === "edit") {
         if (!this.refs.length) throw new Error("Tambahkan minimal satu gambar referensi.");
         job = await this.api.imageEdit({ prompt: f.prompt, images: this.refs.map(r => r.file), megapixels: f.megapixels, seed, prompt_expansion: f.prompt_expansion });

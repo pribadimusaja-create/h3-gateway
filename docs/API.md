@@ -33,6 +33,7 @@ JSON:
 | `seconds` | number 2–15 | 5 | durasi |
 | `aspect_ratio` | string | `16:9` | lihat `GET /v1/models` |
 | `resolution` | `480p`\|`720p`\|`768p` | `480p` | 768p = kualitas maks H3 open weights |
+| `model` | `fasth3`\|`sulphur3_turbo`\|`sulphur3` | `fasth3` | `fasth3` tercepat (8 langkah); `sulphur3_turbo` = Sulphur-3 + Lightning LoRA (6 langkah); `sulphur3` = Sulphur-3 penuh (20 langkah, paling lama). Sulphur-3 butuh `SULPHUR3=1` saat setup; bila belum diunduh → 503 |
 | `seed` | int | acak | untuk hasil yang bisa diulang |
 | `webhook_url` | URL | – | dipanggil saat selesai/gagal |
 

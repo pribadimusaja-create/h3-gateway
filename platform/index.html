@@ -60,6 +60,14 @@
         </div>
       </div>
 
+      <div class="field" x-show="mode==='video'">
+        <label for="vmodel">Model video</label>
+        <select id="vmodel" x-model="form.model">
+          <option value="fasth3">FastH3, tercepat</option>
+          <option value="sulphur3_turbo">Sulphur-3 Turbo</option>
+          <option value="sulphur3">Sulphur-3, kualitas penuh (lebih lama)</option>
+        </select>
+      </div>
       <div class="pair field" x-show="mode==='video'">
         <div><label for="sec">Durasi</label>
           <select id="sec" x-model.number="form.seconds">
