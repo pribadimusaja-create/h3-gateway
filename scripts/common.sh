@@ -35,7 +35,7 @@ die()  { echo -e "\033[1;31m[h3:error]\033[0m $*" >&2; exit 1; }
 detect_torch_backend() {
   [[ -n "${TORCH_BACKEND:-}" ]] && { echo "$TORCH_BACKEND"; return; }
   local cuda cc
-  cuda="$(nvidia-smi 2>/dev/null | grep -oE 'CUDA Version: *[0-9]+' | grep -oE '[0-9]+$' | head -1)"
+  cuda="$(nvidia-smi 2>/dev/null | grep -oE 'CUDA (UMD )?Version: *[0-9]+' | grep -oE '[0-9]+$' | head -1)"
   cc="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | cut -d. -f1)"
   # Blackwell (sm_100/sm_120) butuh CUDA >= 12.8 → pakai cu130 bila driver mendukung
   if (( ${cuda:-12} >= 13 )); then echo cu130
