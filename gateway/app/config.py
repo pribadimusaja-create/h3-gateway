@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     comfy_url: str = "http://127.0.0.1:8188"
     workflows_dir: str = os.path.join(os.path.dirname(__file__), "..", "workflows")
     default_prompt_expansion: bool = True  # prompt expander H3-Image (lebih bagus, +10-20 dtk)
+    default_video_model: str = "sulphur3_turbo"  # model /v1/video bila request tidak menyebut "model"
     job_timeout_s: int = 1800
 
     # --- Cloudflare R2 (opsional) ---
