@@ -11,10 +11,13 @@ export HF_HUB_ENABLE_HF_TRANSFER=0 HF_XET_HIGH_PERFORMANCE=1
 : "${H3_TE:=qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors}"   # int8_convrot untuk GPU non-Blackwell
 
 # Progres per file (persen, GB, kecepatan) dicetak tiap 5 dtk — tetap terlihat walau output ke log.
-watch_dl() { local f="$1" total="$2" prev=0
+# Bila ukuran tidak bertambah 90 dtk, proses hf dihentikan supaya dl() mengulang (lanjut dari .incomplete).
+watch_dl() { local f="$1" total="$2" prev=0 still=0
   while sleep 5; do
     local cur; cur=$(du -sb "$M/.cache/huggingface/download" 2>/dev/null | cut -f1); cur=${cur:-0}
-    [[ "$cur" -gt 0 && "$total" -gt 0 ]] || continue
+    if [[ "$cur" == "$prev" ]]; then still=$((still+1)); else still=0; fi
+    if (( still >= 18 )); then warn "unduhan $f diam 90 dtk — diulang"; pkill -f "bin/hf download" || true; still=0; fi
+    [[ "$cur" -gt 0 && "$total" -gt 0 ]] || { prev=$cur; continue; }
     awk -v f="$f" -v c="$cur" -v t="$total" -v p="$prev" 'BEGIN{printf "[h3]   %-58s %3d%%  %6.1f/%.1f GB  %5.0f MB/s\n", f, c*100/t, c/2^30, t/2^30, (c-p)/5/2^20}'
     prev=$cur
   done; }
