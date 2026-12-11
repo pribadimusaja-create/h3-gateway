@@ -33,7 +33,7 @@ dl() { local repo="$1"; shift
     watch_dl "$(basename "$f")" "${total:-0}" & local W=$!
     local ok=0
     for i in 1 2 3; do hf download "$repo" "$f" --local-dir "$M" >/dev/null 2>&1 && { ok=1; break; }; warn "ulang ($i)…"; sleep 5; done
-    kill $W 2>/dev/null; wait $W 2>/dev/null
+    kill $W 2>/dev/null || true; wait $W 2>/dev/null || true
     [[ $ok == 1 ]] || die "Gagal unduh $f dari $repo"
     log "✓ selesai: $f"
   done; }
